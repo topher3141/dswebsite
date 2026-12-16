@@ -22,6 +22,7 @@ async function squareGet(path: string) {
 export default async function TvPaymentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   let status: "sold" | "unavailable" | "error" = "error";
+  let checkoutUrl: string | null = null;
   if (/^[A-Za-z0-9_-]{5,80}$/.test(id)) {
     try {
       const result = await squareGet(`/v2/online-checkout/payment-links/${encodeURIComponent(id)}`);
@@ -35,21 +36,19 @@ export default async function TvPaymentPage({ params }: { params: Promise<{ id: 
           status = "sold";
         } else if (orderState === "OPEN") {
           // Square is responsible for allowing only one successful payment.
-          redirect(link.url);
+          checkoutUrl = link.url;
         } else {
           status = "unavailable";
         }
       }
     } catch (error) {
-      // Next.js redirect() throws an internal signal to perform the redirect.
-      if (error && typeof error === "object" && "digest" in error && String(error.digest).startsWith("NEXT_REDIRECT")) {
-        throw error;
-      }
       console.error("Unable to verify Square TV checkout", error);
     }
   } else {
     status = "unavailable";
   }
+
+  if (checkoutUrl) redirect(checkoutUrl);
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#f7efe5] px-5 py-14 text-slate-950">
