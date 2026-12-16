@@ -19,10 +19,15 @@ function money(amount: number) {
 
 export default function QuickClaimCreator() {
   const [name, setName] = useState("");
-  const [price, setPrice] = useState("");
+  const [discount, setDiscount] = useState<"30" | "50">("30");
   const [retail, setRetail] = useState("");
   const [sku, setSku] = useState("");
   const [details, setDetails] = useState("");
+  const [condition, setCondition] = useState("");
+  const [otherCondition, setOtherCondition] = useState("");
+  const [remote, setRemote] = useState("");
+  const [powerCord, setPowerCord] = useState("");
+  const [legs, setLegs] = useState("");
   const [staffKey, setStaffKey] = useState("");
   const [recent, setRecent] = useState<RecentLink[]>([]);
   const [created, setCreated] = useState<RecentLink | null>(null);
@@ -43,23 +48,39 @@ export default function QuickClaimCreator() {
     try { sessionStorage.setItem("ds-tvs-quick-staff-key", value); } catch {}
   }
 
-  const numericPrice = Number(price);
   const numericRetail = Number(retail);
-  const validPrice = /^\d+(?:\.\d{1,2})?$/.test(price.trim()) && numericPrice >= 1 && numericPrice <= 100000;
+  const validRetail = /^\d+(?:\.\d{1,2})?$/.test(retail.trim()) && numericRetail >= 1 && numericRetail <= 100000;
+  const numericPrice = validRetail ? Math.round(numericRetail * (100 - Number(discount))) / 100 : 0;
+  const validPrice = validRetail && numericPrice >= 1 && numericPrice <= 100000;
+  const price = numericPrice.toFixed(2);
+  const conditionLabel = condition === "Other" ? otherCondition.trim() : condition;
+  const ready = validPrice && name.trim().length >= 3 && Boolean(conditionLabel) &&
+    Boolean(remote) && Boolean(powerCord) && Boolean(legs);
+  function updateField(setter: (value: string) => void, value: string) {
+    setter(value);
+    setCreated(null);
+    setCopied("");
+    setError("");
+  }
   const post = useMemo(() => {
-    const lines = [`📺 ${name.trim() || "TV / Electronics Item"}`, ""];
-    if (validPrice) lines.push(`🔥 Our Price: ${money(numericPrice)}`);
-    if (retail.trim() && Number.isFinite(numericRetail) && numericRetail > numericPrice && validPrice) {
-      lines.push(`🏷️ Retails: ${money(numericRetail)} • Save ${Math.round((1 - numericPrice / numericRetail) * 100)}%!`);
+    const heading = name.trim() || "TV";
+    const lines = [`📺 SMART TV — ${heading}`, ""];
+    if (validPrice) {
+      lines.push(`🔥 OUR PRICE: ${money(numericPrice)} (${discount}% OFF RETAIL!)`);
+      lines.push(`🏷️ Retail: ${money(numericRetail)}`);
     }
+    if (conditionLabel) lines.push(`📦 Condition: ${conditionLabel}`);
+    if (remote) lines.push(`✅ Remote included: ${remote}`);
+    if (powerCord) lines.push(`✅ Power cord included: ${powerCord}`);
+    if (legs) lines.push(`✅ Legs / stand included: ${legs}`);
     if (sku.trim()) lines.push(`SKU: ${sku.trim()}`);
     if (details.trim()) lines.push("", details.trim());
     lines.push("", "🛒 FIRST TO PAY CLAIMS IT!",
-      created ? `👉 Pay here: ${created.url}` : "Generate the payment link below before posting.",
-      "Only one available. The checkout link accepts one successful payment.",
+      created ? `👉 PAY HERE: ${created.url}` : "Generate the payment link to complete your post.",
+      "Only 1 available — link accepts one successful payment.",
       "📍 Local pickup at Deals & Steals.");
     return lines.join("\n");
-  }, [name, price, retail, sku, details, numericPrice, numericRetail, validPrice, created]);
+  }, [name, retail, discount, sku, details, conditionLabel, remote, powerCord, legs, numericPrice, numericRetail, validPrice, created]);
 
   async function copy(value: string, kind: string) {
     try {
@@ -74,8 +95,8 @@ export default function QuickClaimCreator() {
     if (submitting) return;
     setError("");
     setCreated(null);
-    if (!validPrice || name.trim().length < 3) {
-      setError("Enter an item description and valid selling price first.");
+    if (!ready) {
+      setError("Enter the TV, retail price, condition, and included accessories before generating a link.");
       return;
     }
     if (!staffKey.trim()) {
@@ -89,7 +110,7 @@ export default function QuickClaimCreator() {
         headers: { "Content-Type": "application/json", "x-tvs-admin-key": staffKey },
         body: JSON.stringify({
           name: name.trim(),
-          price: price.trim(),
+          price,
           reference: sku.trim(),
         }),
       });
@@ -131,22 +152,61 @@ export default function QuickClaimCreator() {
         <div className="grid items-start gap-5 lg:grid-cols-2">
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm md:p-7">
             <h2 className="text-xl font-black">1. Enter your TV details</h2>
-            <p className="mt-1 text-sm text-slate-500">No Square catalog item or photo upload needed.</p>
+            <p className="mt-1 text-sm text-slate-500">Choose the discount and condition; we calculate your price. No Square catalog item or photo upload needed.</p>
             <div className="mt-5 space-y-4">
               <label className="block text-sm font-black">Item name / description
                 <input value={name} onChange={e => { setName(e.target.value); setCreated(null); }} maxLength={180}
                   placeholder='Samsung 65" QLED TV' className="mt-2 w-full rounded-xl border-2 border-slate-200 px-4 py-3 font-medium outline-none focus:border-pink-400" />
               </label>
               <div className="grid grid-cols-2 gap-3">
-                <label className="block text-sm font-black">Selling price
-                  <input value={price} onChange={e => { setPrice(e.target.value); setCreated(null); }}
-                    inputMode="decimal" placeholder="240.00"
+                <label className="block text-sm font-black">Retail price
+                  <input value={retail} onChange={e => updateField(setRetail, e.target.value)} inputMode="decimal"
+                    placeholder="499.99" className="mt-2 w-full rounded-xl border-2 border-slate-200 px-4 py-3 font-medium outline-none focus:border-pink-400" />
+                </label>
+                <label className="block text-sm font-black">Discount off retail
+                  <select value={discount} onChange={e => { setDiscount(e.target.value as "30" | "50"); setCreated(null); setCopied(""); }}
+                    className="mt-2 w-full rounded-xl border-2 border-slate-200 bg-white px-4 py-3 font-medium outline-none focus:border-pink-400">
+                    <option value="30">30% off</option>
+                    <option value="50">50% off</option>
+                  </select>
+                </label>
+              </div>
+              <div className="rounded-xl border border-pink-100 bg-[#fff8ef] p-4">
+                <p className="text-xs font-black uppercase tracking-wider text-pink-600">Calculated selling price</p>
+                <p className="mt-1 text-3xl font-black">{validPrice ? money(numericPrice) : "Enter retail price"}</p>
+              </div>
+              <label className="block text-sm font-black">Condition
+                <select value={condition} onChange={e => updateField(setCondition, e.target.value)}
+                  className="mt-2 w-full rounded-xl border-2 border-slate-200 bg-white px-4 py-3 font-medium outline-none focus:border-pink-400">
+                  <option value="">Select condition…</option>
+                  <option value="New In Box">New In Box</option>
+                  <option value="Open Box Tested">Open Box Tested</option>
+                  <option value="Tested No Box">Tested No Box</option>
+                  <option value="Other">Other — enter details</option>
+                </select>
+              </label>
+              {condition === "Other" && (
+                <label className="block text-sm font-black">Condition details (required)
+                  <textarea value={otherCondition} rows={2} onChange={e => updateField(setOtherCondition, e.target.value)}
+                    placeholder="Describe the condition clearly"
                     className="mt-2 w-full rounded-xl border-2 border-slate-200 px-4 py-3 font-medium outline-none focus:border-pink-400" />
                 </label>
-                <label className="block text-sm font-black">Original retail (optional)
-                  <input value={retail} onChange={e => { setRetail(e.target.value); setCreated(null); }} inputMode="decimal" placeholder="499.99"
-                    className="mt-2 w-full rounded-xl border-2 border-slate-200 px-4 py-3 font-medium outline-none focus:border-pink-400" />
-                </label>
+              )}
+              <div className="grid grid-cols-3 gap-2">
+                {([
+                  ["Remote included?", remote, setRemote],
+                  ["Power cord included?", powerCord, setPowerCord],
+                  ["Legs included?", legs, setLegs],
+                ] as const).map(([label, value, setter]) => (
+                  <label key={label} className="block text-xs font-black">{label}
+                    <select value={value} onChange={e => updateField(setter, e.target.value)}
+                      className="mt-2 w-full rounded-xl border-2 border-slate-200 bg-white px-2 py-3 text-sm font-medium outline-none focus:border-pink-400">
+                      <option value="">Select…</option>
+                      <option value="Yes">Yes</option>
+                      <option value="No">No</option>
+                    </select>
+                  </label>
+                ))}
               </div>
               <label className="block text-sm font-black">Item code (optional)
                 <input value={sku} onChange={e => { setSku(e.target.value); setCreated(null); }} maxLength={60}
@@ -154,7 +214,7 @@ export default function QuickClaimCreator() {
               </label>
               <label className="block text-sm font-black">Additional details (optional)
                 <textarea rows={3} value={details} onChange={e => { setDetails(e.target.value); setCreated(null); }}
-                  placeholder="Size, condition, model, or anything customers should know."
+                  placeholder="Model number, features, blemishes, or other important notes."
                   className="mt-2 w-full rounded-xl border-2 border-slate-200 px-4 py-3 font-medium outline-none focus:border-pink-400" />
               </label>
             </div>
@@ -168,7 +228,7 @@ export default function QuickClaimCreator() {
               </button>
             </div>
             <div className="mt-4 whitespace-pre-wrap rounded-2xl bg-[#fff8ef] p-5 text-sm leading-7 text-slate-800">{post}</div>
-            <p className="mt-4 text-xs text-slate-500">After generating your link, copy this complete post and attach your photos on Facebook.</p>
+            <p className="mt-4 text-xs text-slate-500">The generated Square payment link is part of the post. Copy the post and add photos on Facebook.</p>
           </section>
 
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm md:p-7">
@@ -180,7 +240,7 @@ export default function QuickClaimCreator() {
                 className="mt-2 w-full rounded-xl border-2 border-slate-200 px-4 py-3 font-medium outline-none focus:border-pink-400" />
             </label>
             <p className="mt-2 text-xs text-slate-500">Set TVS_QUICK_LINK_ADMIN_KEY in Vercel once. This key is remembered in this browser tab session, not saved with your listings.</p>
-            <button type="button" disabled={submitting || !validPrice || name.trim().length < 3}
+            <button type="button" disabled={submitting || !ready}
               onClick={() => void generateLink()}
               className="mt-5 w-full rounded-xl bg-teal-700 px-5 py-4 text-base font-black text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50">
               {submitting ? "Creating in Square..." : "Generate Facebook Post + Payment Link"}
