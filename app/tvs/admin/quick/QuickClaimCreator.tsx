@@ -13,6 +13,7 @@ type RecentLink = {
 };
 const STORAGE_KEY = "ds-tvs-quick-claim-recent-v1";
 const FB_GROUP = "https://www.facebook.com/groups/1956095674576022";
+const publicPaymentUrl = (id: string) => `https://www.dealsandstealsmd.com/tvs/pay/${encodeURIComponent(id)}`;
 
 function money(amount: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount);
@@ -74,7 +75,7 @@ export default function QuickClaimCreator() {
     if (created?.reference) lines.push(`Item: ${created.reference}`);
     lines.push("",
       "🛒 FIRST TO PAY CLAIMS IT — ONLY 1 AVAILABLE!",
-      created ? `👉 ${created.url}` : "Generate a payment link before posting.",
+      created ? `👉 ${publicPaymentUrl(created.id)}` : "Generate a payment link before posting.",
       "📍 Deals & Steals pickup: Thurs/Fri 1–7 PM • Sat 11–3 PM");
     return lines.join("\n");
   }, [name, retail, discount, details, conditionLabel, remote, powerCord, legs, numericPrice, numericRetail, validPrice, created]);
@@ -226,7 +227,7 @@ export default function QuickClaimCreator() {
 
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm md:p-7">
             <h2 className="text-xl font-black">2. Create one-use payment link</h2>
-            <p className="mt-2 text-sm leading-6 text-slate-600">Square creates a single-use checkout for this TV. Only the first completed payment succeeds; no Square catalog item is needed.</p>
+            <p className="mt-2 text-sm leading-6 text-slate-600">The Facebook link checks Square before sending customers to its single-use checkout. After payment, later clicks show an Already Sold page.</p>
             <label className="mt-4 block text-sm font-black">Staff key
               <input type="password" autoComplete="off" value={staffKey} onChange={e => changeKey(e.target.value)}
                 placeholder="Staff access key for payment link creation"
@@ -239,26 +240,26 @@ export default function QuickClaimCreator() {
               {submitting ? "Creating in Square..." : "Generate Facebook Post + Payment Link"}
             </button>
             {error && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm font-bold text-red-700">{error}</p>}
-            <p className="mt-3 text-xs leading-5 text-slate-500">Each generated link is for one successful Square checkout. If you generate multiple links for the same TV, they are separate orders and could allow multiple sales.</p>
+            <p className="mt-3 text-xs leading-5 text-slate-500">The Facebook link checks Square before opening checkout. Once Square marks the order completed, later visitors see Already Sold instead. Generating multiple links for the same TV still creates separate orders.</p>
           </section>
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm md:p-7">
             <h2 className="text-xl font-black">3. Copy and post on Facebook</h2>
             {created ? (
               <>
                 <p className="mt-3 text-sm font-semibold text-teal-700">Your one-use Square payment link is ready.</p>
-                <p className="mt-2 break-all rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{created.url}</p>
+                <p className="mt-2 break-all rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{publicPaymentUrl(created.id)}</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" onClick={() => void copy(post, "post")}
                     className="rounded-xl bg-pink-600 px-4 py-3 text-sm font-black text-white">
                     {copied === "post" ? "✓ Copied" : "Copy Full Facebook Post"}
                   </button>
-                  <button type="button" onClick={() => void copy(created.url, "link")}
+                  <button type="button" onClick={() => void copy(publicPaymentUrl(created.id), "link")}
                     className="rounded-xl bg-teal-700 px-4 py-3 text-sm font-black text-white">
                     {copied === "link" ? "✓ Copied" : "Copy Payment Link"}
                   </button>
-                  <a href={created.url} target="_blank" rel="noreferrer" className="rounded-xl border px-4 py-3 text-sm font-bold">Open Square ↗</a>
+                  <a href={publicPaymentUrl(created.id)} target="_blank" rel="noreferrer" className="rounded-xl border px-4 py-3 text-sm font-bold">Open Payment Link ↗</a>
                 </div>
-                <p className="mt-4 text-xs leading-5 text-slate-500">Add the TV photos in Facebook. Square accepts only one successful purchase with this link. Staff can verify the payment in Square.</p>
+                <p className="mt-4 text-xs leading-5 text-slate-500">Add the TV photos on Facebook. New clicks will show Already Sold after Square marks the order completed. Staff can verify payment in Square.</p>
               </>
             ) : (
               <p className="mt-4 rounded-2xl bg-slate-50 p-6 text-sm leading-6 text-slate-500">
@@ -280,11 +281,11 @@ export default function QuickClaimCreator() {
                     <p className="text-xs text-slate-500">Created {new Date(row.createdAt).toLocaleString()}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={() => void copy(row.url, `recent-${row.id}`)}
+                    <button type="button" onClick={() => void copy(publicPaymentUrl(row.id), `recent-${row.id}`)}
                       className="rounded-lg border border-teal-700 px-3 py-2 text-sm font-black text-teal-800">
                       {copied === `recent-${row.id}` ? "✓ Copied" : "Copy Link"}
                     </button>
-                    <a href={row.url} target="_blank" rel="noreferrer" className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-bold">Open ↗</a>
+                    <a href={publicPaymentUrl(row.id)} target="_blank" rel="noreferrer" className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-bold">Open ↗</a>
                   </div>
                 </div>
               ))}
