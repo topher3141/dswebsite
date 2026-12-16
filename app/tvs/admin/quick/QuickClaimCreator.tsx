@@ -25,9 +25,9 @@ export default function QuickClaimCreator() {
   const [details, setDetails] = useState("");
   const [condition, setCondition] = useState("");
   const [otherCondition, setOtherCondition] = useState("");
-  const [remote, setRemote] = useState("");
-  const [powerCord, setPowerCord] = useState("");
-  const [legs, setLegs] = useState("");
+  const [remote, setRemote] = useState(false);
+  const [powerCord, setPowerCord] = useState(false);
+  const [legs, setLegs] = useState(false);
   const [staffKey, setStaffKey] = useState("");
   const [recent, setRecent] = useState<RecentLink[]>([]);
   const [created, setCreated] = useState<RecentLink | null>(null);
@@ -54,8 +54,7 @@ export default function QuickClaimCreator() {
   const validPrice = validRetail && numericPrice >= 1 && numericPrice <= 100000;
   const price = numericPrice.toFixed(2);
   const conditionLabel = condition === "Other" ? otherCondition.trim() : condition;
-  const ready = validPrice && name.trim().length >= 3 && Boolean(conditionLabel) &&
-    Boolean(remote) && Boolean(powerCord) && Boolean(legs);
+  const ready = validPrice && name.trim().length >= 3 && Boolean(conditionLabel);
   function updateField(setter: (value: string) => void, value: string) {
     setter(value);
     setCreated(null);
@@ -64,15 +63,14 @@ export default function QuickClaimCreator() {
   }
   const post = useMemo(() => {
     const heading = name.trim() || "TV";
-    const lines = [`📺 SMART TV — ${heading}`, ""];
+    const lines = [`📺 ${heading} Smart TV`, ""];
     if (validPrice) {
       lines.push(`🔥 OUR PRICE: ${money(numericPrice)} (${discount}% OFF RETAIL!)`);
       lines.push(`🏷️ Retail: ${money(numericRetail)}`);
     }
     if (conditionLabel) lines.push(`📦 Condition: ${conditionLabel}`);
-    if (remote) lines.push(`✅ Remote included: ${remote}`);
-    if (powerCord) lines.push(`✅ Power cord included: ${powerCord}`);
-    if (legs) lines.push(`✅ Legs / stand included: ${legs}`);
+    const included = [remote && "Remote", powerCord && "Power Cord", legs && "Legs / Stand"].filter(Boolean);
+    lines.push(`✅ Includes: ${included.length ? included.join(", ") : "No accessories included"}`);
     if (sku.trim()) lines.push(`SKU: ${sku.trim()}`);
     if (details.trim()) lines.push("", details.trim());
     lines.push("", "🛒 FIRST TO PAY CLAIMS IT!",
@@ -192,21 +190,21 @@ export default function QuickClaimCreator() {
                     className="mt-2 w-full rounded-xl border-2 border-slate-200 px-4 py-3 font-medium outline-none focus:border-pink-400" />
                 </label>
               )}
-              <div className="grid grid-cols-3 gap-2">
-                {([
-                  ["Remote included?", remote, setRemote],
-                  ["Power cord included?", powerCord, setPowerCord],
-                  ["Legs included?", legs, setLegs],
-                ] as const).map(([label, value, setter]) => (
-                  <label key={label} className="block text-xs font-black">{label}
-                    <select value={value} onChange={e => updateField(setter, e.target.value)}
-                      className="mt-2 w-full rounded-xl border-2 border-slate-200 bg-white px-2 py-3 text-sm font-medium outline-none focus:border-pink-400">
-                      <option value="">Select…</option>
-                      <option value="Yes">Yes</option>
-                      <option value="No">No</option>
-                    </select>
-                  </label>
-                ))}
+              <div>
+                <p className="text-sm font-black">Includes (check all that apply)</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {([
+                    ["Remote", remote, setRemote],
+                    ["Power Cord", powerCord, setPowerCord],
+                    ["Legs / Stand", legs, setLegs],
+                  ] as const).map(([label, checked, setter]) => (
+                    <label key={label} className={`flex cursor-pointer items-center gap-2 rounded-xl border-2 px-4 py-3 text-sm font-bold transition ${checked ? "border-teal-600 bg-teal-50 text-teal-900" : "border-slate-200 bg-white text-slate-700"}`}>
+                      <input type="checkbox" checked={checked} onChange={e => { setter(e.target.checked); setCreated(null); setCopied(""); }}
+                        className="h-4 w-4 accent-teal-700" />
+                      {label}
+                    </label>
+                  ))}
+                </div>
               </div>
               <label className="block text-sm font-black">Item code (optional)
                 <input value={sku} onChange={e => { setSku(e.target.value); setCreated(null); }} maxLength={60}
