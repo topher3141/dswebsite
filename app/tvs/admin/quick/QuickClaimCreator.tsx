@@ -9,6 +9,7 @@ type RecentLink = {
   name: string;
   amount: number;
   createdAt: string;
+  reference: string;
 };
 const STORAGE_KEY = "ds-tvs-quick-claim-recent-v1";
 const FB_GROUP = "https://www.facebook.com/groups/1956095674576022";
@@ -21,7 +22,6 @@ export default function QuickClaimCreator() {
   const [name, setName] = useState("");
   const [discount, setDiscount] = useState<"30" | "50">("30");
   const [retail, setRetail] = useState("");
-  const [sku, setSku] = useState("");
   const [details, setDetails] = useState("");
   const [condition, setCondition] = useState("");
   const [otherCondition, setOtherCondition] = useState("");
@@ -63,22 +63,21 @@ export default function QuickClaimCreator() {
   }
   const post = useMemo(() => {
     const heading = name.trim() || "TV";
-    const lines = [`📺 ${heading} Smart TV`, ""];
-    if (validPrice) {
-      lines.push(`🔥 OUR PRICE: ${money(numericPrice)} (${discount}% OFF RETAIL!)`);
-      lines.push(`🏷️ Retail: ${money(numericRetail)}`);
-    }
-    if (conditionLabel) lines.push(`📦 Condition: ${conditionLabel}`);
-    const included = [remote && "Remote", powerCord && "Power Cord", legs && "Legs / Stand"].filter(Boolean);
-    lines.push(`✅ Includes: ${included.length ? included.join(", ") : "No accessories included"}`);
-    if (sku.trim()) lines.push(`SKU: ${sku.trim()}`);
-    if (details.trim()) lines.push("", details.trim());
-    lines.push("", "🛒 FIRST TO PAY CLAIMS IT!",
-      created ? `👉 PAY HERE: ${created.url}` : "Generate the payment link to complete your post.",
-      "Only 1 available — link accepts one successful payment.",
-      "📍 Local pickup at Deals & Steals.");
+    const lines = [`📺 ${heading} Smart TV`];
+    if (validPrice) lines.push(`🔥 ${money(numericPrice)} (${discount}% OFF • Retail ${money(numericRetail)})`);
+    if (conditionLabel) lines.push(`📦 ${conditionLabel}`);
+    const included = [remote && "Remote", powerCord && "Power Cord", legs && "Legs"].filter(Boolean);
+    const missing = [!remote && "Remote", !powerCord && "Power Cord", !legs && "Legs"].filter(Boolean);
+    if (included.length) lines.push(`✅ Includes: ${included.join(", ")}`);
+    if (missing.length) lines.push(`⚠️ Missing: ${missing.join(", ")}`);
+    if (details.trim()) lines.push(details.trim());
+    if (created?.reference) lines.push(`Item: ${created.reference}`);
+    lines.push("",
+      "🛒 FIRST TO PAY CLAIMS IT — ONLY 1 AVAILABLE!",
+      created ? `👉 ${created.url}` : "Generate a payment link before posting.",
+      "📍 Deals & Steals pickup: Thurs/Fri 1–7 PM • Sat 11–3 PM");
     return lines.join("\n");
-  }, [name, retail, discount, sku, details, conditionLabel, remote, powerCord, legs, numericPrice, numericRetail, validPrice, created]);
+  }, [name, retail, discount, details, conditionLabel, remote, powerCord, legs, numericPrice, numericRetail, validPrice, created]);
 
   async function copy(value: string, kind: string) {
     try {
@@ -94,7 +93,7 @@ export default function QuickClaimCreator() {
     setError("");
     setCreated(null);
     if (!ready) {
-      setError("Enter the TV, retail price, condition, and included accessories before generating a link.");
+      setError("Enter the TV name, retail price, and condition before generating a link.");
       return;
     }
     if (!staffKey.trim()) {
@@ -109,7 +108,6 @@ export default function QuickClaimCreator() {
         body: JSON.stringify({
           name: name.trim(),
           price,
-          reference: sku.trim(),
         }),
       });
       const data = await response.json();
@@ -121,6 +119,7 @@ export default function QuickClaimCreator() {
         name: data.name,
         amount: data.amount,
         createdAt: data.createdAt,
+        reference: data.reference,
       };
       const updated = [entry, ...recent].slice(0, 20);
       setRecent(updated);
@@ -150,7 +149,7 @@ export default function QuickClaimCreator() {
         <div className="grid items-start gap-5 lg:grid-cols-2">
           <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm md:p-7">
             <h2 className="text-xl font-black">1. Enter your TV details</h2>
-            <p className="mt-1 text-sm text-slate-500">Choose the discount and condition; we calculate your price. No Square catalog item or photo upload needed.</p>
+            <p className="mt-1 text-sm text-slate-500">Select discount, condition, and accessories. Your price and item code are generated automatically.</p>
             <div className="mt-5 space-y-4">
               <label className="block text-sm font-black">Item name / description
                 <input value={name} onChange={e => { setName(e.target.value); setCreated(null); }} maxLength={180}
@@ -206,10 +205,6 @@ export default function QuickClaimCreator() {
                   ))}
                 </div>
               </div>
-              <label className="block text-sm font-black">Item code (optional)
-                <input value={sku} onChange={e => { setSku(e.target.value); setCreated(null); }} maxLength={60}
-                  placeholder="TV-101" className="mt-2 w-full rounded-xl border-2 border-slate-200 px-4 py-3 font-medium outline-none focus:border-pink-400" />
-              </label>
               <label className="block text-sm font-black">Additional details (optional)
                 <textarea rows={3} value={details} onChange={e => { setDetails(e.target.value); setCreated(null); }}
                   placeholder="Model number, features, blemishes, or other important notes."
