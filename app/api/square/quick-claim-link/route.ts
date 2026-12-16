@@ -48,13 +48,30 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Claimant or reference is too long." }, { status: 400 });
     }
 
-    // Quick Pay creates an ad-hoc, single-use Square checkout. No catalog item is created.
+    // Create a single-use Square payment link for an ad-hoc order item.
+    // Unlike Quick Pay, an Order lets us use the existing location's tax rules.
+    const feePercentage = Number(process.env.SQUARE_SERVICE_FEE_PERCENTAGE || "0");
+    const serviceCharges =
+      Number.isFinite(feePercentage) && feePercentage > 0 && feePercentage <= 100
+        ? [{
+            name: process.env.SQUARE_SERVICE_FEE_NAME || "Online Checkout Service Fee",
+            percentage: String(feePercentage),
+            scope: "ORDER",
+            taxable: false,
+            calculation_phase: "TOTAL_PHASE",
+          }]
+        : undefined;
     const requestBody = {
       idempotency_key: crypto.randomUUID(),
-      quick_pay: {
-        name: reference ? `${name} [${reference}]` : name,
-        price_money: { amount, currency: "USD" },
+      order: {
         location_id: locationId,
+        line_items: [{
+          name: reference ? `${name} [${reference}]` : name,
+          quantity: "1",
+          base_price_money: { amount, currency: "USD" },
+        }],
+        pricing_options: { auto_apply_taxes: true },
+        ...(serviceCharges ? { service_charges: serviceCharges } : {}),
       },
       payment_note: claimant ? `Facebook claim for ${claimant}` : "Deals & Steals Facebook claim",
       checkout_options: {
