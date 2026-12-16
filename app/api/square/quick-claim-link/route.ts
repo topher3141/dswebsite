@@ -32,7 +32,7 @@ export async function POST(request: Request) {
       ? String(body.price).trim() : "";
     const claimant = typeof body.claimant === "string" ? body.claimant.trim() : "";
     // Generate a short, high-entropy TV code per checkout, without a catalog SKU.
-    const reference = `TV-${parseInt(crypto.randomUUID().replace(/-/g, "").slice(0, 12), 16).toString(36).toUpperCase().slice(-5).padStart(5, "0")}`;
+    const reference = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, "0");
 
     if (name.length < 3 || name.length > 180) {
       return NextResponse.json({ error: "Item name must be between 3 and 180 characters." }, { status: 400 });
