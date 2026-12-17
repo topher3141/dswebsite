@@ -8,7 +8,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const fallback: Metadata = {
     title: "TVs & More | Deals & Steals",
     description: "Special TVs and electronics available exclusively to order online for local pickup.",
-    openGraph: { images: [{ url: `https://www.dealsandstealsmd.com/tvs/${encodeURIComponent(id)}/opengraph-image`, width: 1200, height: 630, type: "image/png" }] },
+    openGraph: { images: [{ url: `https://www.dealsandstealsmd.com/tvs/${encodeURIComponent(id)}/image`,  }] },
   };
   const token = process.env.SQUARE_ACCESS_TOKEN;
   if (!token) return fallback;
@@ -33,7 +33,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       "Order this special find online from Deals & Steals for local pickup.";
     // The OG endpoint renders a guaranteed PNG preview, including a branded
     // fallback when Square's item image cannot be retrieved.
-    const imageUrl = `https://www.dealsandstealsmd.com/tvs/${encodeURIComponent(id)}/opengraph-image`;
+    const imageUrl = `https://www.dealsandstealsmd.com/tvs/${encodeURIComponent(id)}/image`;
     const url = `https://www.dealsandstealsmd.com/tvs/${encodeURIComponent(id)}`;
     return {
       title: `${name} | Deals & Steals`,
@@ -41,7 +41,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       alternates: { canonical: url },
       openGraph: {
         title: `${name} | Deals & Steals`, description, url,
-        type: "website", images: [{ url: imageUrl, alt: name, width: 1200, height: 630, type: "image/png" }],
+        type: "website", images: [{ url: imageUrl, alt: name }],
       },
       twitter: { card: "summary_large_image", title: name, description,
         images: [imageUrl] },
