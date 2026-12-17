@@ -74,7 +74,7 @@ function facebookPost(product: Product) {
     `👉 ${productLink(product)}`,
     "📍 Deals & Steals pickup: Thurs/Fri 1–7 PM • Sat 11–3 PM"
   );
-  return lines.join("\\n");
+  return lines.join("\n");
 }
 
 export default function AdminInventory() {
