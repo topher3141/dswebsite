@@ -48,23 +48,33 @@ function savingsPercent(product: Product) {
 function facebookPost(product: Product) {
   const price = salePrice(product);
   const retail = product.retailAmount;
-  const lines = [
-    `📺 ${product.name}`,
-    ...(product.sku ? [`SKU: ${product.sku}`] : []),
-    "",
-    `🔥 Our Price: ${formatMoney(price)}`,
-  ];
-  if (retail && price != null && retail > price) {
-    lines.push(`🏷️ Retail: ${formatMoney(retail)} • Save ${savingsPercent(product)}%!`);
+  const discount = savingsPercent(product);
+  const quantity = product.stockCount ?? 0;
+  const isTv = (product.categories || []).includes("Televisions") || /\\btv\\b|television/i.test(product.name);
+  const title = isTv && !/\\bsmart\\s+tv\\b/i.test(product.name)
+    ? `${product.name.replace(/\\s+TV$/i, "")} Smart TV`
+    : product.name;
+  const lines = [`📺 ${title}`];
+
+  if (price != null) {
+    lines.push(
+      discount != null && retail != null
+        ? `🔥 ${formatMoney(price)} (${discount}% OFF • Retail ${formatMoney(retail)})`
+        : `🔥 ${formatMoney(price)}`
+    );
   }
+  if (product.description?.trim()) lines.push(product.description.trim());
+  if (product.sku?.trim()) lines.push(`Item: ${product.sku.trim()}`);
+
   lines.push(
     "",
-    "Available to order ONLINE ONLY! Limited quantities.",
-    "Ready for pickup the next day we're open.",
-    "",
-    `🛒 Shop here: ${productLink(product)}`
+    quantity === 1
+      ? "🛒 ONLY 1 AVAILABLE — FIRST TO PAY CLAIMS IT!"
+      : `🛒 ${quantity} AVAILABLE — ORDER ONLINE!`,
+    `👉 ${productLink(product)}`,
+    "📍 Deals & Steals pickup: Thurs/Fri 1–7 PM • Sat 11–3 PM"
   );
-  return lines.join("\n");
+  return lines.join("\\n");
 }
 
 export default function AdminInventory() {
