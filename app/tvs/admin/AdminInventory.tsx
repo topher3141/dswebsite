@@ -50,9 +50,9 @@ function facebookPost(product: Product) {
   const retail = product.retailAmount;
   const discount = savingsPercent(product);
   const quantity = product.stockCount ?? 0;
-  const isTv = (product.categories || []).includes("Televisions") || /\\btv\\b|television/i.test(product.name);
-  const title = isTv && !/\\bsmart\\s+tv\\b/i.test(product.name)
-    ? `${product.name.replace(/\\s+TV$/i, "")} Smart TV`
+  const isTv = (product.categories || []).includes("Televisions") || /\btv\b|television/i.test(product.name);
+  const title = isTv && !/\bsmart\s+tv\b/i.test(product.name)
+    ? `${product.name.replace(/\s+TV$/i, "")} Smart TV`
     : product.name;
   const lines = [`📺 ${title}`];
 
