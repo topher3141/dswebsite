@@ -8,7 +8,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const fallback: Metadata = {
     title: "TVs & More | Deals & Steals",
     description: "Special TVs and electronics available exclusively to order online for local pickup.",
-    openGraph: { images: [{ url: `https://www.dealsandstealsmd.com/tvs/${encodeURIComponent(id)}/image`,  }] },
+    openGraph: { images: [{ url: `https://www.dealsandstealsmd.com/tvs/${encodeURIComponent(id)}/image` }] },
   };
   const token = process.env.SQUARE_ACCESS_TOKEN;
   if (!token) return fallback;
@@ -31,8 +31,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const rawDescription = item.item_data?.description_plaintext || item.item_data?.description || "";
     const description = String(rawDescription).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 180) ||
       "Order this special find online from Deals & Steals for local pickup.";
-    // The OG endpoint renders a guaranteed PNG preview, including a branded
-    // fallback when Square's item image cannot be retrieved.
+    // Serve Square images through the existing first-party image endpoint.
     const imageUrl = `https://www.dealsandstealsmd.com/tvs/${encodeURIComponent(id)}/image`;
     const url = `https://www.dealsandstealsmd.com/tvs/${encodeURIComponent(id)}`;
     return {
