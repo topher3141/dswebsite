@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import ElectronicsProduct from "./ElectronicsProduct";
+import ElectronicsProduct from "../../tvs/[id]/ElectronicsProduct";
 
 type Props = { params: Promise<{ id: string }> };
 
