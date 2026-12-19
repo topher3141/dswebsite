@@ -97,7 +97,7 @@ export default function ElectronicsProduct({ itemId }: { itemId: string }) {
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4">
           <a href="/" aria-label="Deals & Steals home"><img src="https://i.imgur.com/euamaJ6.png" alt="Deals & Steals" className="h-12 w-auto" /></a>
           <div className="flex items-center gap-3">
-            <a href="/tvs" className="rounded-full bg-pink-50 px-4 py-2 text-sm font-black text-pink-700 hover:bg-pink-100">← Shop Online</a>
+            <a href="/shop" className="rounded-full bg-pink-50 px-4 py-2 text-sm font-black text-pink-700 hover:bg-pink-100">← Shop Online</a>
             <button onClick={() => setIsCartOpen(true)}
               className="rounded-full bg-teal-700 px-4 py-2 text-sm font-black text-white hover:bg-teal-800"
               aria-label="Open shopping cart">
@@ -126,7 +126,7 @@ export default function ElectronicsProduct({ itemId }: { itemId: string }) {
                   <div className="flex gap-3">
                     {item.image && <img src={item.image} alt={item.name} className="h-20 w-20 rounded-xl object-cover" />}
                     <div className="flex-1">
-                      <a href={`/tvs/${encodeURIComponent(item.id)}`} className="font-black hover:text-pink-600">{item.name}</a>
+                      <a href={`/shop/${encodeURIComponent(item.id)}`} className="font-black hover:text-pink-600">{item.name}</a>
                       <p className="font-black text-pink-600">{item.dealsPrice || item.price}</p>
                     </div>
                   </div>
@@ -183,7 +183,7 @@ export default function ElectronicsProduct({ itemId }: { itemId: string }) {
           <div className="rounded-3xl bg-white p-10 text-center">
             <h1 className="text-3xl font-black">This item is no longer available online.</h1>
             <p className="mt-3 text-slate-600">{error || "It may have sold out or been removed from our catalog."}</p>
-            <a href="/tvs" className="mt-6 inline-block rounded-xl bg-teal-700 px-6 py-3 font-black text-white">Shop TVs & More</a>
+            <a href="/shop" className="mt-6 inline-block rounded-xl bg-teal-700 px-6 py-3 font-black text-white">Shop TVs & More</a>
           </div>
         ) : (
           <div className="grid gap-8 rounded-[2rem] bg-white p-5 shadow-sm md:grid-cols-2 md:p-8">
