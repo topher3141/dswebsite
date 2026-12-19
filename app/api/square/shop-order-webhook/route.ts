@@ -89,9 +89,36 @@ export async function POST(request: Request) {
       `• ${safeText(item.name) || "Item"} — Qty ${safeText(item.quantity) || "1"}${item.variation_name && item.variation_name !== "Regular" ? ` (${safeText(item.variation_name)})` : ""}`
     );
 
-    const customer = order.fulfillments?.find((f: any) => f.type === "PICKUP")?.pickup_details?.recipient?.display_name ||
-      payment.buyer_email_address || "See Square receipt";
+    // Square-hosted checkout doesn't always attach a buyer profile. Use
+    // pickup details first, then the Square Customer Directory if linked.
+    const pickupRecipient = order.fulfillments?.find((f: any) => f.type === "PICKUP")
+      ?.pickup_details?.recipient;
+    const customerId = payment.customer_id || order.customer_id || pickupRecipient?.customer_id;
+    let customerRecord: any = null;
+    if (customerId) {
+      try {
+        const customerResponse = await squareGet(`/v2/customers/${encodeURIComponent(customerId)}`);
+        customerRecord = customerResponse.customer || null;
+      } catch (error) {
+        // Missing customer-directory permission or an unlinked profile must
+        // never prevent the order-preparation email from being sent.
+        console.warn("Optional Square customer lookup failed", error);
+      }
+    }
 
+    const customerName = safeText(pickupRecipient?.display_name) ||
+      [customerRecord?.given_name, customerRecord?.family_name].map(safeText).filter(Boolean).join(" ") ||
+      safeText(payment.card_details?.card?.cardholder_name) ||
+      "Not provided by Square";
+    const customerPhone = safeText(pickupRecipient?.phone_number) ||
+      safeText(customerRecord?.phone_number) ||
+      safeText(payment.buyer_phone_number) ||
+      "Not provided by Square";
+    const customerEmail = safeText(pickupRecipient?.email_address) ||
+      safeText(customerRecord?.email_address) ||
+      safeText(payment.buyer_email_address) ||
+      "Not provided by Square";
+    const receiptNumber = safeText(payment.receipt_number) || "Not available";
     const orderId = safeText(order.id);
     const total = dollars(order.total_money?.amount ?? payment.total_money?.amount ?? payment.amount_money?.amount);
     const message = [
@@ -99,7 +126,10 @@ export async function POST(request: Request) {
       "",
       "Payment: Confirmed",
       `Order: ${orderId}`,
-      `Customer: ${safeText(customer)}`,
+      `Square receipt #: ${receiptNumber}`,
+      `Customer name: ${customerName}`,
+      `Phone: ${customerPhone}`,
+      `Email: ${customerEmail}`,
       `Total paid: ${total}`,
       "",
       "ITEMS TO GATHER",
