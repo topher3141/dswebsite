@@ -178,7 +178,7 @@ export default function ElectronicsProduct({ itemId }: { itemId: string }) {
       <div className="mx-auto max-w-6xl px-5 py-9">
         <p className="mb-5 text-xs font-black uppercase tracking-[0.22em] text-pink-600">Online exclusive · Local pickup</p>
         {loading ? (
-          <div className="rounded-3xl bg-white p-10 text-center font-bold">Loading product details from Square...</div>
+          <div className="rounded-3xl bg-white p-10 text-center font-bold">Loading product details...</div>
         ) : !product ? (
           <div className="rounded-3xl bg-white p-10 text-center">
             <h1 className="text-3xl font-black">This item is no longer available online.</h1>
@@ -255,7 +255,7 @@ export default function ElectronicsProduct({ itemId }: { itemId: string }) {
               <div className="mt-6 rounded-2xl border border-pink-100 bg-[#fff8ef] p-5">
                 {product.retailPrice && product.retailAmount && product.dealsAmount && product.retailAmount > product.dealsAmount ?
                   <p className="text-sm font-bold text-slate-500">Retail: <span className="line-through">{product.retailPrice}</span></p> : null}
-                <p className="mt-2 text-xs font-black uppercase tracking-widest text-pink-600">Your Deal</p>
+                <p className="mt-2 text-xs font-black uppercase tracking-widest text-pink-600">Our Price</p>
                 <p className="mt-1 text-5xl font-black">{product.dealsPrice || product.price}</p>
               </div>
               <p className="mt-5 font-bold text-teal-700">{product.stockCount === 1 ? "Only 1 left in stock" : `${product.stockCount} available`}</p>
@@ -265,7 +265,7 @@ export default function ElectronicsProduct({ itemId }: { itemId: string }) {
               </div>
 
               <div className="mt-6 rounded-xl bg-[#fff8ef] px-4 py-3 text-sm leading-6 text-slate-600">
-                These special finds are only available to order online, and will be ready to pickup the next day we are open!
+                These special finds are only available to order online, and will be ready to pickup any day we are open!
               </div>
               {error && <p role="alert" className="mt-4 text-sm font-bold text-red-600">{error}</p>}
 
