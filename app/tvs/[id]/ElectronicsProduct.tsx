@@ -97,7 +97,7 @@ export default function ElectronicsProduct({ itemId }: { itemId: string }) {
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4">
           <a href="/" aria-label="Deals & Steals home"><img src="https://i.imgur.com/euamaJ6.png" alt="Deals & Steals" className="h-12 w-auto" /></a>
           <div className="flex items-center gap-3">
-            <a href="/tvs" className="rounded-full bg-pink-50 px-4 py-2 text-sm font-black text-pink-700 hover:bg-pink-100">← TVs & More</a>
+            <a href="/tvs" className="rounded-full bg-pink-50 px-4 py-2 text-sm font-black text-pink-700 hover:bg-pink-100">← Shop Online</a>
             <button onClick={() => setIsCartOpen(true)}
               className="rounded-full bg-teal-700 px-4 py-2 text-sm font-black text-white hover:bg-teal-800"
               aria-label="Open shopping cart">
