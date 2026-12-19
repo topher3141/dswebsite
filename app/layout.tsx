@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import JoinTeamSiteLink from "./JoinTeamSiteLink";
+import SiteCartAccess from "./SiteCartAccess";
 
 export const metadata: Metadata = {
   title: "Deals & Steals | Glen Burnie Discount Store",
@@ -22,6 +23,7 @@ export default function RootLayout({
       <body>
         <JoinTeamSiteLink />
         {children}
+        <SiteCartAccess />
       </body>
     </html>
   );
