@@ -241,7 +241,7 @@ export default function DealsAndStealsHomepage() {
             <a href="#difference" className="hover:text-pink-600">Why Us</a>
             <a href="#hours" className="hover:text-pink-600">Hours</a>
             <a href="#visit" className="hover:text-pink-600">Visit Us</a>
-            <a href="/tvs" className="font-black text-pink-600 hover:text-pink-700">Shop Online</a>
+            <a href="/shop" className="font-black text-pink-600 hover:text-pink-700">Shop Online</a>
             <a href="https://www.retailogic.dev/" target="_blank" rel="noreferrer" title="Click here to view and pay your weekly invoice." className="rounded-full bg-pink-600 px-4 py-2 text-white shadow-sm transition hover:bg-pink-700">
               Pay Invoice
             </a>
