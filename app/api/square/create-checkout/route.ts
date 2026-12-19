@@ -137,7 +137,7 @@ export async function POST(request: Request) {
       order: {
         location_id: locationId,
         // Identify online storefront orders in Square payment webhooks.
-        reference_id: `DS-SHOP-${crypto.randomUUID()}`,
+        reference_id: `DS-SHOP-${crypto.randomUUID().replaceAll("-", "")}`,
         line_items: validItems.map((item) => ({
           catalog_object_id: item.variationId,
           quantity: String(item.quantity),
