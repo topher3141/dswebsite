@@ -175,7 +175,7 @@ function DealPriceBlock({ item, large = false }: { item: Product; large?: boolea
       )}
 
       <p className="text-xs font-black uppercase tracking-[0.18em] text-pink-600">
-        Your Deal
+        Our Price
       </p>
 
       <p className={`${large ? "text-5xl" : "text-4xl"} font-black leading-none tracking-tight text-slate-950`}>
@@ -670,7 +670,7 @@ export default function ElectronicsPage() {
                 </h1>
 
                 <p className="mt-4 max-w-2xl text-base leading-7 text-slate-700 md:text-lg">
-                  Shop TVs and other electronics you won’t find on our sales floor. These special finds are only available to order online, and will be ready to pickup the next day we are open!
+                  Shop TVs and other electronics you won’t find on our sales floor. These special finds are only available to order online, and will be ready to pickup any day we are open!
                 </p>
 
                 <div className="mt-5 flex flex-wrap gap-3 text-sm font-black text-slate-700">
@@ -740,7 +740,7 @@ export default function ElectronicsPage() {
           {isLoading && (
             <div className="rounded-[2rem] border border-slate-200 bg-white p-10 text-center">
               <h3 className="text-2xl font-black">Loading TVs & more...</h3>
-              <p className="mt-2 text-slate-600">Pulling the latest items and inventory counts from Square.</p>
+              <p className="mt-2 text-slate-600">Loading available items and inventory...</p>
             </div>
           )}
 
