@@ -28,7 +28,11 @@ async function squareGet(path: string) {
     },
     cache: "no-store",
   });
-  if (!response.ok) throw new Error(`Square lookup failed (${response.status}).`);
+  if (!response.ok) {
+    const error = new Error(`Square lookup failed (${response.status}).`) as Error & { status?: number };
+    error.status = response.status;
+    throw error;
+  }
   return response.json();
 }
 
@@ -60,14 +64,6 @@ export async function POST(request: Request) {
   const paymentId = event?.data?.object?.payment?.id;
   if (typeof paymentId !== "string" || !paymentId) {
     return NextResponse.json({ ok: true, ignored: "no payment id" });
-  }
-
-  const recipient = process.env.SHOP_ORDER_NOTIFICATION_EMAIL?.trim();
-  const resendKey = process.env.RESEND_API_KEY;
-  if (!recipient || !resendKey) {
-    // Return an error so Square can retry once the notification settings are configured.
-    console.error("Shop order notification is not configured.");
-    return NextResponse.json({ error: "Order notification is not configured." }, { status: 503 });
   }
 
   try {
@@ -117,6 +113,13 @@ export async function POST(request: Request) {
       "Verify payment and order details in Square before releasing merchandise.",
     ].join("\n");
 
+    const recipient = process.env.SHOP_ORDER_NOTIFICATION_EMAIL?.trim();
+    const resendKey = process.env.RESEND_API_KEY;
+    if (!recipient || !resendKey) {
+      console.error("Shop order notification is not configured: verify SHOP_ORDER_NOTIFICATION_EMAIL and RESEND_API_KEY.");
+      return NextResponse.json({ error: "Order notification is not configured." }, { status: 503 });
+    }
+
     const recipients = recipient.split(",").map(address => address.trim()).filter(Boolean);
     if (!recipients.length || recipients.some(address => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address))) {
       throw new Error("Invalid SHOP_ORDER_NOTIFICATION_EMAIL recipient.");
@@ -144,6 +147,12 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ ok: true });
   } catch (error) {
+    // Square's dashboard sends synthetic payment IDs in test events. Such
+    // payments cannot be retrieved from the real payments API. A 404 means
+    // there is nothing to fulfill, so acknowledge it without sending email.
+    if (error instanceof Error && "status" in error && error.status === 404) {
+      return NextResponse.json({ ok: true, ignored: "payment/order not found (possibly a Square test event)" });
+    }
     console.error("Unable to process Square shop notification", error);
     // Square retries webhook delivery on non-2xx responses; Resend's
     // idempotency key prevents duplicate sends for the same order.
