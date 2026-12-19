@@ -1,7 +1,8 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useElectronicsCart } from "./tvs/useElectronicsCart";
 
 // The catalog and product pages already have their own full cart controls.
@@ -18,6 +19,12 @@ function formatCents(value: number) {
 
 function SiteCartDrawer() {
   const [open, setOpen] = useState(false);
+  const [headerMenu, setHeaderMenu] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    // Mount the cart beside the existing menu links rather than floating on screen.
+    setHeaderMenu(document.querySelector<HTMLElement>("header nav") ?? document.querySelector<HTMLElement>("header"));
+  }, []);
   const {
     cartItems, hydrated, addToCart, decreaseCartQuantity, removeFromCart,
     checkoutCart, checkoutError, isCheckingOutCart,
@@ -28,10 +35,11 @@ function SiteCartDrawer() {
 
   return (
     <>
+      {headerMenu && createPortal(
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="fixed bottom-5 right-5 z-40 inline-flex h-12 w-12 items-center justify-center rounded-full border border-pink-100 bg-pink-50 text-pink-600 shadow-lg transition hover:bg-pink-100"
+        className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-pink-100 bg-pink-50 text-pink-600 transition hover:bg-pink-100"
         aria-label={`Open cart, ${count} items`}
       >
         <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -46,6 +54,7 @@ function SiteCartDrawer() {
           </span>
         )}
       </button>
+      , headerMenu)}
       {open && (
         <div className="fixed inset-0 z-[100]">
           <button type="button" onClick={() => setOpen(false)}
