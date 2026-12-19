@@ -31,13 +31,17 @@ function SiteCartDrawer() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-teal-700 px-5 py-3 text-sm font-black text-white shadow-xl transition hover:bg-teal-800"
-        aria-label={`Open shopping cart, ${count} items`}
+        className="fixed bottom-5 right-5 z-40 inline-flex h-12 w-12 items-center justify-center rounded-full border border-pink-100 bg-pink-50 text-pink-600 shadow-lg transition hover:bg-pink-100"
+        aria-label={`Open cart, ${count} items`}
       >
-        <span aria-hidden="true">🛒</span>
-        Cart
+        <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 6h15l-1.5 9h-12z" />
+          <path d="M6 6 5.2 3H3" />
+          <circle cx="9" cy="20" r="1.5" />
+          <circle cx="18" cy="20" r="1.5" />
+        </svg>
         {hydrated && count > 0 && (
-          <span className="flex min-w-6 items-center justify-center rounded-full bg-pink-600 px-1.5 py-0.5 text-xs font-black">
+          <span className="absolute -right-2 -top-2 inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-pink-600 px-1.5 text-xs font-black text-white">
             {count}
           </span>
         )}
