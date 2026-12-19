@@ -611,7 +611,7 @@ export default function ElectronicsPage() {
             <a href="/#difference" className="hover:text-pink-600">Why Us</a>
             <a href="/#hours" className="hover:text-pink-600">Hours</a>
             <a href="/#visit" className="hover:text-pink-600">Visit Us</a>
-            <a href="/tvs" className="font-black text-pink-600">TVs & More</a>
+            <a href="/tvs" className="font-black text-pink-600">Shop Online</a>
 
             <button
               onClick={() => setIsCartOpen(true)}
