@@ -99,9 +99,19 @@ export default function ElectronicsProduct({ itemId }: { itemId: string }) {
           <div className="flex items-center gap-3">
             <a href="/shop" className="rounded-full bg-pink-50 px-4 py-2 text-sm font-black text-pink-700 hover:bg-pink-100">← Shop Online</a>
             <button onClick={() => setIsCartOpen(true)}
-              className="rounded-full bg-teal-700 px-4 py-2 text-sm font-black text-white hover:bg-teal-800"
+              className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-pink-100 bg-pink-50 text-pink-600 transition hover:bg-pink-100"
               aria-label="Open shopping cart">
-              🛒 Cart {cartItems.reduce((sum, item) => sum + item.quantity, 0)}
+              <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M6 6h15l-1.5 9h-12z" />
+                <path d="M6 6 5.2 3H3" />
+                <circle cx="9" cy="20" r="1.5" />
+                <circle cx="18" cy="20" r="1.5" />
+              </svg>
+              {cartItems.length > 0 && (
+                <span className="absolute -right-2 -top-2 inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-pink-600 px-1.5 text-xs font-black text-white">
+                  {cartItems.reduce((sum, item) => sum + item.quantity, 0)}
+                </span>
+              )}
             </button>
           </div>
         </div>
