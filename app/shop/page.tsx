@@ -666,7 +666,7 @@ export default function ShopPage() {
             <a href="/#difference" className="hover:text-pink-600">Why Us</a>
             <a href="/#hours" className="hover:text-pink-600">Hours</a>
             <a href="/#visit" className="hover:text-pink-600">Visit Us</a>
-            <a href="/shop" className="font-black text-pink-600">Shop</a>
+            <a href="/tvs" className="font-black text-pink-600 hover:text-pink-700">Shop Online</a>
 
             <button
               onClick={() => setIsCartOpen(true)}
