@@ -611,7 +611,7 @@ export default function ElectronicsPage() {
             <a href="/#difference" className="hover:text-pink-600">Why Us</a>
             <a href="/#hours" className="hover:text-pink-600">Hours</a>
             <a href="/#visit" className="hover:text-pink-600">Visit Us</a>
-            <a href="/tvs" className="font-black text-pink-600">Shop Online</a>
+            <a href="/shop" className="font-black text-pink-600">Shop Online</a>
 
             <button
               onClick={() => setIsCartOpen(true)}
@@ -755,7 +755,7 @@ export default function ElectronicsPage() {
             <>
               <div className="grid auto-rows-fr gap-6 sm:grid-cols-2 lg:grid-cols-4">
                 {visibleProducts.map((item) => {
-                  const itemUrl = `/tvs/${encodeURIComponent(item.id)}`;
+                  const itemUrl = `/shop/${encodeURIComponent(item.id)}`;
                   const savingsPercent = getSavingsPercent(item);
                   const cartQuantity = cartItems.find((cartItem) => cartItem.product.id === item.id)?.quantity || 0;
                   const stockCount = item.stockCount || 0;
