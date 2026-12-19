@@ -32,7 +32,7 @@ function formatMoney(cents: number | null | undefined) {
 }
 
 function productLink(product: Product) {
-  return `${SITE_ORIGIN}/tvs/${encodeURIComponent(product.id)}`;
+  return `${SITE_ORIGIN}/shop/${encodeURIComponent(product.id)}`;
 }
 
 function salePrice(product: Product) {
@@ -216,7 +216,7 @@ export default function AdminInventory() {
               className="rounded-xl bg-pink-600 px-5 py-3 text-sm font-black text-white shadow-sm hover:bg-pink-700">
               + Facebook Post & Payment Link
             </a>
-            <a href="/tvs" target="_blank" rel="noreferrer"
+            <a href="/shop" target="_blank" rel="noreferrer"
               className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-black hover:bg-slate-50">
               View storefront ↗
             </a>
