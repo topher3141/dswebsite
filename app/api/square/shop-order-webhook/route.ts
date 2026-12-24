@@ -5,6 +5,15 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const SQUARE_API_VERSION = process.env.SQUARE_API_VERSION || "2026-05-20";
+const NOTIFICATION_KEY = "ds_shop_order_email_sent_v1";
+const STRING_SCHEMA = "https://developer-production-s.squarecdn.com/schemas/v1/common.json#squareup.common.String";
+// These orders were confirmed by staff to have already generated email.
+// A late Square event must not send another notification for them.
+const LEGACY_NOTIFIED = new Set([
+  "8FyknEinxc3ulFwp9WgNgVZacNEZY",
+  "8pEim004NjcwSJ3OroQrpS1fSyAZY",
+]);
+let definitionVerifiedAt = 0;
 
 function verifySquareSignature(body: string, received: string | null) {
   const key = process.env.SQUARE_WEBHOOK_SIGNATURE_KEY;
@@ -18,22 +27,85 @@ function verifySquareSignature(body: string, received: string | null) {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-async function squareGet(path: string) {
+async function squareRequest(path: string, body?: unknown) {
   const token = process.env.SQUARE_ACCESS_TOKEN;
   if (!token) throw new Error("Square access token is not configured.");
   const response = await fetch(`https://connect.squareup.com${path}`, {
+    method: body === undefined ? "GET" : "POST",
     headers: {
       Authorization: `Bearer ${token}`,
       "Square-Version": SQUARE_API_VERSION,
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
     },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     cache: "no-store",
   });
   if (!response.ok) {
-    const error = new Error(`Square lookup failed (${response.status}).`) as Error & { status?: number };
+    const error = new Error(`Square request failed (${response.status}).`) as Error & { status?: number };
     error.status = response.status;
     throw error;
   }
   return response.json();
+}
+
+const squareGet = (path: string) => squareRequest(path);
+
+function ownNotificationKey(attribute: any) {
+  return attribute?.key === NOTIFICATION_KEY ||
+    (typeof attribute?.key === "string" && attribute.key.endsWith(":" + NOTIFICATION_KEY) && attribute.visibility === "VISIBILITY_HIDDEN");
+}
+
+async function listAttributes(path: string, field: "custom_attributes" | "custom_attribute_definitions") {
+  let cursor = "";
+  const values: any[] = [];
+  do {
+    const result = await squareGet(path + "?visibility_filter=ALL" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""));
+    if (Array.isArray(result[field])) values.push(...result[field]);
+    cursor = result.cursor || "";
+  } while (cursor);
+  return values;
+}
+
+function attributePath(orderId: string) {
+  return "/v2/orders/" + encodeURIComponent(orderId) + "/custom-attributes";
+}
+
+async function wasNotified(orderId: string) {
+  if (LEGACY_NOTIFIED.has(orderId)) return true;
+  const attributes = await listAttributes(attributePath(orderId), "custom_attributes");
+  // The marker is written only after Resend accepts an email, and is never
+  // cleared by picking, collection, or future payment updates.
+  return attributes.some(a => ownNotificationKey(a) && typeof a.value === "string" && a.value.startsWith("SENT:"));
+}
+
+async function ensureNotificationDefinition() {
+  if (Date.now() - definitionVerifiedAt < 10 * 60 * 1000) return;
+  const path = "/v2/orders/custom-attribute-definitions";
+  const exists = async () => (await listAttributes(path, "custom_attribute_definitions")).some(ownNotificationKey);
+  if (!(await exists())) {
+    try {
+      await squareRequest(path, {
+        idempotency_key: NOTIFICATION_KEY,
+        custom_attribute_definition: {
+          key: NOTIFICATION_KEY, name: "DS Online Order Email Sent", description: "Internal staff order notification delivery marker",
+          visibility: "VISIBILITY_HIDDEN", schema: { "$ref": STRING_SCHEMA },
+        },
+      });
+    } catch (error) {
+      // Another invocation may have created the same definition concurrently.
+      if (!(await exists())) throw error;
+    }
+  }
+  definitionVerifiedAt = Date.now();
+}
+
+async function markNotified(orderId: string) {
+  // Square and Resend are separate services. Resend's stable idempotency
+  // key handles simultaneous requests and retries if this marker write fails.
+  await squareRequest(attributePath(orderId) + "/" + NOTIFICATION_KEY, {
+    idempotency_key: createHmac("sha256", NOTIFICATION_KEY).update(orderId).digest("hex").slice(0, 40),
+    custom_attribute: { value: "SENT:accepted" },
+  });
 }
 
 function dollars(amount: number | undefined | null) {
@@ -69,7 +141,14 @@ export async function POST(request: Request) {
   try {
     // Re-read Square's authoritative payment and order. Never trust email
     // content, amount, or payment status solely from an incoming webhook.
-    const { payment } = await squareGet(`/v2/payments/${encodeURIComponent(paymentId)}`);
+    let payment: any;
+    try { ({ payment } = await squareGet(`/v2/payments/${encodeURIComponent(paymentId)}`)); }
+    catch (error) {
+      if (error instanceof Error && "status" in error && error.status === 404) {
+        return NextResponse.json({ ok: true, ignored: "payment not found (possibly a Square test event)" });
+      }
+      throw error;
+    }
     if (payment?.status !== "COMPLETED" || !payment?.order_id) {
       return NextResponse.json({ ok: true, ignored: "not a completed order payment" });
     }
@@ -78,6 +157,14 @@ export async function POST(request: Request) {
     if (!order || !String(order.reference_id || "").startsWith("DS-SHOP-")) {
       // Ignore POS, invoices, and ad-hoc TV claims; only notify on website cart orders.
       return NextResponse.json({ ok: true, ignored: "not a shop order" });
+    }
+
+    const orderId = safeText(order.id);
+    if (!orderId) throw new Error("Square order has no id.");
+    // Check before looking up customer information or calling Resend.
+    // A failed marker lookup is retried; it is never treated as unsent.
+    if (await wasNotified(orderId)) {
+      return NextResponse.json({ ok: true, ignored: "order notification already sent" });
     }
 
     if (!Array.isArray(order.line_items) || order.line_items.length === 0) {
@@ -119,7 +206,6 @@ export async function POST(request: Request) {
       safeText(payment.buyer_email_address) ||
       "Not provided by Square";
     const receiptNumber = safeText(payment.receipt_number) || "Not available";
-    const orderId = safeText(order.id);
     const total = dollars(order.total_money?.amount ?? payment.total_money?.amount ?? payment.amount_money?.amount);
     const message = [
       "NEW ONLINE ORDER — PREPARE FOR PICKUP",
@@ -150,11 +236,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Order notification is not configured." }, { status: 503 });
     }
 
-    const recipients = recipient.split(",").map(address => address.trim()).filter(Boolean);
+    const recipients = [...new Map(recipient.split(",").map(address => address.trim()).filter(Boolean).map(address => [address.toLowerCase(), address])).values()];
     if (!recipients.length || recipients.some(address => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address))) {
       throw new Error("Invalid SHOP_ORDER_NOTIFICATION_EMAIL recipient.");
     }
     const from = process.env.SHOP_ORDER_FROM_EMAIL?.trim() || "Deals & Steals Orders <orders@dealsandstealsmd.com>";
+    // Confirm that the persistent deduplication field can be written before
+    // sending. The order-specific Resend key stays unchanged across deploys.
+    await ensureNotificationDefinition();
+    // Recheck after definition setup and customer reads, which may take time.
+    if (await wasNotified(orderId)) return NextResponse.json({ ok: true, ignored: "order notification already sent" });
     const result = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -170,22 +261,26 @@ export async function POST(request: Request) {
       }),
       cache: "no-store",
     });
+    const delivery = await result.json().catch(() => ({}));
     if (!result.ok) {
-      const details = (await result.text()).slice(0, 500);
-      console.error("Resend order notification failed", result.status, details);
+      // Another webhook can see updated buyer information and construct a
+      // different email with the same key. Resend confirms that this key
+      // was already used, so preserve that send instead of inventing a new key.
+      if (result.status === 409 && delivery?.name === "invalid_idempotent_request") {
+        await markNotified(orderId);
+        return NextResponse.json({ ok: true, ignored: "order notification already accepted by Resend" });
+      }
+      // In-flight concurrent requests or delivery failures need a retry.
+      console.error("Resend order notification failed", result.status, delivery?.name);
       throw new Error(`Resend returned ${result.status}`);
     }
+    if (!delivery?.id) throw new Error("Resend did not return a delivery id.");
+    await markNotified(orderId);
     return NextResponse.json({ ok: true });
   } catch (error) {
-    // Square's dashboard sends synthetic payment IDs in test events. Such
-    // payments cannot be retrieved from the real payments API. A 404 means
-    // there is nothing to fulfill, so acknowledge it without sending email.
-    if (error instanceof Error && "status" in error && error.status === 404) {
-      return NextResponse.json({ ok: true, ignored: "payment/order not found (possibly a Square test event)" });
-    }
     console.error("Unable to process Square shop notification", error);
     // Square retries webhook delivery on non-2xx responses; Resend's
-    // idempotency key prevents duplicate sends for the same order.
+    // idempotency key covers short-term retries and the saved Square marker covers future updates.
     return NextResponse.json({ error: "Unable to process notification." }, { status: 503 });
   }
 }
