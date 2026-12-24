@@ -25,18 +25,43 @@ function password() { return process.env.SHOP_ADMIN_PASSWORD || ""; }
 function equal(a: string, b: string) {
   return timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 }
+function sessionKey() {
+  // The shared staff PIN can be short; it must not be the only signing secret.
+  // Derive a separate, domain-scoped key from the server-only Square token.
+  const token = process.env.SQUARE_ACCESS_TOKEN;
+  if (!token) throw new ApiError("Square access is not configured.", 503);
+  return createHmac("sha256", token).update("ds-shop-staff-session-v2").digest();
+}
 function signature(expiration: string) {
-  return createHmac("sha256", password()).update("ds-shop-staff:" + expiration).digest("hex");
+  return createHmac("sha256", sessionKey()).update(JSON.stringify([password(), expiration])).digest("hex");
+}
+
+// Best-effort protection on a warm server instance; use Vercel Firewall
+// rate limiting for a durable limit across serverless instances.
+const LOGIN_WINDOW = 15 * 60 * 1000;
+const MAX_ATTEMPTS = 5;
+const loginAttempts = new Map<string, { count: number; until: number }>();
+function loginBucket(request: NextRequest) {
+  const ip = (request.headers.get("x-vercel-forwarded-for") || request.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim().slice(0, 128);
+  const now = Date.now();
+  for (const [key, value] of loginAttempts) {
+    if (value.until <= now) loginAttempts.delete(key);
+  }
+  // Cap memory use even if many distinct IPs are presented.
+  const key = loginAttempts.has(ip) || loginAttempts.size < 2048 ? ip : "overflow";
+  const entry = loginAttempts.get(key) || { count: 0, until: now + LOGIN_WINDOW };
+  if (entry.count >= MAX_ATTEMPTS) throw new ApiError("Too many sign-in attempts. Please try again in 15 minutes.", 429);
+  return { key, entry };
 }
 function authenticated(request: NextRequest) {
-  if (password().length < 16) return false;
+  if (password().length < 4) return false;
   const [expiration, mac, extra] = (request.cookies.get(COOKIE)?.value || "").split(".");
   const expires = Number(expiration);
   return !extra && !!mac && Number.isSafeInteger(expires) &&
     expires > Math.floor(Date.now() / 1000) && equal(mac, signature(expiration));
 }
 function requireStaff(request: NextRequest) {
-  if (password().length < 16) throw new ApiError("Set SHOP_ADMIN_PASSWORD (at least 16 characters) in Vercel to enable staff access.", 503);
+  if (password().length < 4) throw new ApiError("Set SHOP_ADMIN_PASSWORD (at least 4 characters) in Vercel to enable staff access.", 503);
   if (!authenticated(request)) throw new ApiError("Staff sign-in required.", 401);
 }
 function cookieOptions() {
@@ -193,8 +218,13 @@ export async function POST(request: NextRequest) {
     if (!(request.headers.get("content-type") || "").includes("application/json")) throw new ApiError("JSON required.", 415);
     const body = await request.json();
     if (body.action === "login") {
-      if (password().length < 16) throw new ApiError("Set SHOP_ADMIN_PASSWORD (at least 16 characters) in Vercel to enable staff access.", 503);
-      if (typeof body.password !== "string" || body.password.length > 1024 || !equal(body.password, password())) throw new ApiError("Incorrect staff password.", 401);
+      if (password().length < 4) throw new ApiError("Set SHOP_ADMIN_PASSWORD (at least 4 characters) in Vercel to enable staff access.", 503);
+      const { key, entry } = loginBucket(request);
+      if (typeof body.password !== "string" || body.password.length > 1024 || !equal(body.password, password())) {
+        loginAttempts.set(key, { count: entry.count + 1, until: entry.until });
+        throw new ApiError("Incorrect staff password.", 401);
+      }
+      loginAttempts.delete(key);
       const exp = String(Math.floor(Date.now() / 1000) + TTL);
       const response = json({ ok: true });
       response.cookies.set(COOKIE, exp + "." + signature(exp), { ...cookieOptions(), maxAge: TTL });
