@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { ensureNotificationDefinition, hasNotificationMarker, knownNotified, markNotified, paymentWasCompletedBeforeCutoff, FIRST_TAGGED_ORDER, LEGACY_NOTIFICATION_CUTOFF } from "../shop-notifications";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -122,7 +123,7 @@ async function getPaid(order: SquareObject) {
   if (!completed.length || paid < amount(order.total_money?.amount)) return null;
   const refunded = completed.some(p => amount(p.refunded_money?.amount) > 0 || (p.refund_ids || []).length > 0) ||
     (order.returns || []).length > 0;
-  return { payment: completed[0], paid, refunded };
+  return { payment: completed[0], payments: completed, paid, refunded };
 }
 function attrPath(id: string) { return "/v2/orders/" + encodeURIComponent(id) + "/custom-attributes/" + KEY; }
 // Listing attributes and definitions works even before our custom key exists.
@@ -190,14 +191,14 @@ async function batch<T, U>(items: T[], handler: (item: T) => Promise<U>, concurr
   for (let i = 0; i < items.length; i += concurrency) results.push(...await Promise.all(items.slice(i, i + concurrency).map(handler)));
   return results;
 }
-async function searchOrders(days: number) {
+async function searchOrders(days: number, legacy = false) {
   const now = Date.now();
-  const start = new Date(now - days * 86400000).toISOString();
-  const end = new Date(now).toISOString();
+  const start = legacy ? FIRST_TAGGED_ORDER : new Date(now - days * 86400000).toISOString();
+  const end = legacy ? LEGACY_NOTIFICATION_CUTOFF : new Date(now).toISOString();
   const request = {
     location_ids: [locationId()], limit: 500, return_entries: false,
-    query: { filter: { state_filter: { states: ["OPEN", "COMPLETED"] }, date_time_filter: { updated_at: { start_at: start, end_at: end } } },
-      sort: { sort_field: "UPDATED_AT", sort_order: "DESC" } },
+    query: { filter: { state_filter: { states: ["OPEN", "COMPLETED"] }, date_time_filter: { [legacy ? "created_at" : "updated_at"]: { start_at: start, end_at: end } } },
+      sort: { sort_field: legacy ? "CREATED_AT" : "UPDATED_AT", sort_order: "DESC" } },
   };
   let cursor: string | undefined;
   const orders = new Map<string, SquareObject>();
@@ -209,6 +210,31 @@ async function searchOrders(days: number) {
     if (++pages >= 100 && cursor) throw new ApiError("Too many Square orders for this period. Choose a shorter date range.", 503);
   } while (cursor);
   return [...orders.values()];
+}
+// Fixed scope: only previously paid website orders, never unrelated POS sales
+// or payment links that became paid after the migration cutoff.
+async function backfillExistingNotifications() {
+  const orders = await searchOrders(30, true);
+  if (orders.length) await ensureNotificationDefinition(square);
+  const results = await batch(orders, async order => {
+    try {
+      const paid = await getPaid(order);
+      if (!paid || (!knownNotified(order.id) && !paid.payments.every(p => paymentWasCompletedBeforeCutoff(order, p)))) return "skipped";
+      if (await hasNotificationMarker(square, order.id)) return "already";
+      await markNotified(square, order.id);
+      return "marked";
+    } catch {
+      console.warn("Website order notification backfill failed for an order.");
+      return "failed";
+    }
+  });
+  return json({
+    ok: true,
+    marked: results.filter(r => r === "marked").length,
+    already: results.filter(r => r === "already").length,
+    skipped: results.filter(r => r === "skipped").length,
+    failed: results.filter(r => r === "failed").length,
+  });
 }
 async function lookupSkus(orders: SquareObject[]) {
   const ids: string[] = Array.from(new Set<string>(orders.flatMap(o => (o.line_items || []).map((l: SquareObject) => safe(l.catalog_object_id))).filter(Boolean)));
@@ -283,6 +309,7 @@ export async function POST(request: NextRequest) {
       return response;
     }
     requireStaff(request);
+    if (body.action === "backfill_notifications") return await backfillExistingNotifications();
     if (!["ready", "picked_up"].includes(body.action) || typeof body.orderId !== "string" || !body.orderId || body.orderId.length > 192) {
       throw new ApiError("Invalid order action.", 400);
     }

@@ -99,6 +99,17 @@ export default function OrderWorkspace({ mode }: { mode: Mode }) {
     catch (e) { setError(errorText(e)); }
     finally { setBusy(""); }
   }
+  async function backfillNotifications() {
+    if (busy || loading || savingAny) return;
+    if (!window.confirm("Mark all website orders paid by December 24, 2026 at 2:09 PM ET as already emailed? This will not send emails or change picking statuses.")) return;
+    setBusy("backfill"); setError(""); setMessage("");
+    try {
+      const data = await action({ action: "backfill_notifications" });
+      setMessage("Email backfill: " + data.marked + " marked, " + data.already + " already marked, " + data.skipped + " skipped (payment not verified before cutoff).");
+      if (data.failed) setError(data.failed + " order(s) could not be marked. You can safely retry the backfill.");
+    } catch (e) { setError(errorText(e)); }
+    finally { setBusy(""); }
+  }
   async function changeOrder(order: Order, next: "ready" | "picked_up") {
     if (busy || loading || lastLoadFailed || saveLocks.current.has(order.id)) return;
     if (next === "picked_up" && !window.confirm("Confirm that the customer has collected this order?")) return;
@@ -157,7 +168,10 @@ export default function OrderWorkspace({ mode }: { mode: Mode }) {
             <h1 className="mt-1 text-3xl font-black tracking-tight md:text-4xl">{picking ? "Order Picking" : "Online Orders"}</h1>
             <p className="mt-2 text-sm font-medium text-slate-600">{picking ? "Gather the items for each paid order and mark it ready." : "Paid website orders and pickup status."}</p>
           </div>
-          {session === "open" && <button type="button" onClick={() => void logout()} disabled={!!busy || loading || savingAny} className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold disabled:opacity-50">Sign out</button>}
+          {session === "open" && <div className="flex flex-wrap gap-2">
+            {!picking && <button type="button" onClick={() => void backfillNotifications()} disabled={!!busy || loading || savingAny} className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold disabled:opacity-50">{busy === "backfill" ? "Marking existing emails…" : "Backfill existing emails"}</button>}
+            <button type="button" onClick={() => void logout()} disabled={!!busy || loading || savingAny} className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold disabled:opacity-50">Sign out</button>
+          </div>}
         </header>
         <nav aria-label="Shop admin" className="mb-6 flex flex-wrap gap-2 border-b border-slate-300 pb-4">
           <a href="/tvs/admin" className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black hover:bg-slate-50">Inventory</a>

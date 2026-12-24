@@ -1,19 +1,11 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
+import { ensureNotificationDefinition, hasNotificationMarker, knownNotified, markNotified, paymentWasCompletedBeforeCutoff, LEGACY_NOTIFICATION_CUTOFF } from "../shop-notifications";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const SQUARE_API_VERSION = process.env.SQUARE_API_VERSION || "2026-05-20";
-const NOTIFICATION_KEY = "ds_shop_order_email_sent_v1";
-const STRING_SCHEMA = "https://developer-production-s.squarecdn.com/schemas/v1/common.json#squareup.common.String";
-// These orders were confirmed by staff to have already generated email.
-// A late Square event must not send another notification for them.
-const LEGACY_NOTIFIED = new Set([
-  "8FyknEinxc3ulFwp9WgNgVZacNEZY",
-  "8pEim004NjcwSJ3OroQrpS1fSyAZY",
-]);
-let definitionVerifiedAt = 0;
 
 function verifySquareSignature(body: string, received: string | null) {
   const key = process.env.SQUARE_WEBHOOK_SIGNATURE_KEY;
@@ -50,63 +42,6 @@ async function squareRequest(path: string, body?: unknown) {
 
 const squareGet = (path: string) => squareRequest(path);
 
-function ownNotificationKey(attribute: any) {
-  return attribute?.key === NOTIFICATION_KEY ||
-    (typeof attribute?.key === "string" && attribute.key.endsWith(":" + NOTIFICATION_KEY) && attribute.visibility === "VISIBILITY_HIDDEN");
-}
-
-async function listAttributes(path: string, field: "custom_attributes" | "custom_attribute_definitions") {
-  let cursor = "";
-  const values: any[] = [];
-  do {
-    const result = await squareGet(path + "?visibility_filter=ALL" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""));
-    if (Array.isArray(result[field])) values.push(...result[field]);
-    cursor = result.cursor || "";
-  } while (cursor);
-  return values;
-}
-
-function attributePath(orderId: string) {
-  return "/v2/orders/" + encodeURIComponent(orderId) + "/custom-attributes";
-}
-
-async function wasNotified(orderId: string) {
-  if (LEGACY_NOTIFIED.has(orderId)) return true;
-  const attributes = await listAttributes(attributePath(orderId), "custom_attributes");
-  // The marker is written only after Resend accepts an email, and is never
-  // cleared by picking, collection, or future payment updates.
-  return attributes.some(a => ownNotificationKey(a) && typeof a.value === "string" && a.value.startsWith("SENT:"));
-}
-
-async function ensureNotificationDefinition() {
-  if (Date.now() - definitionVerifiedAt < 10 * 60 * 1000) return;
-  const path = "/v2/orders/custom-attribute-definitions";
-  const exists = async () => (await listAttributes(path, "custom_attribute_definitions")).some(ownNotificationKey);
-  if (!(await exists())) {
-    try {
-      await squareRequest(path, {
-        idempotency_key: NOTIFICATION_KEY,
-        custom_attribute_definition: {
-          key: NOTIFICATION_KEY, name: "DS Online Order Email Sent", description: "Internal staff order notification delivery marker",
-          visibility: "VISIBILITY_HIDDEN", schema: { "$ref": STRING_SCHEMA },
-        },
-      });
-    } catch (error) {
-      // Another invocation may have created the same definition concurrently.
-      if (!(await exists())) throw error;
-    }
-  }
-  definitionVerifiedAt = Date.now();
-}
-
-async function markNotified(orderId: string) {
-  // Square and Resend are separate services. Resend's stable idempotency
-  // key handles simultaneous requests and retries if this marker write fails.
-  await squareRequest(attributePath(orderId) + "/" + NOTIFICATION_KEY, {
-    idempotency_key: createHmac("sha256", NOTIFICATION_KEY).update(orderId).digest("hex").slice(0, 40),
-    custom_attribute: { value: "SENT:accepted" },
-  });
-}
 
 function dollars(amount: number | undefined | null) {
   if (typeof amount !== "number" || !Number.isFinite(amount)) return "Not available";
@@ -163,8 +98,23 @@ export async function POST(request: Request) {
     if (!orderId) throw new Error("Square order has no id.");
     // Check before looking up customer information or calling Resend.
     // A failed marker lookup is retried; it is never treated as unsent.
-    if (await wasNotified(orderId)) {
+    if (await hasNotificationMarker(squareRequest, orderId)) {
       return NextResponse.json({ ok: true, ignored: "order notification already sent" });
+    }
+
+    // All confirmed paid orders existing at the authorized cutover are
+    // treated as previously notified, including updates more than 24h later.
+    // New payments on old checkout links are not suppressed.
+    const singlePaymentTotal = payment.total_money?.amount ?? payment.amount_money?.amount;
+    const fullOrderTotal = order.total_money?.amount;
+    const legacyPaid = paymentWasCompletedBeforeCutoff(order, payment, event) &&
+      ((order.state === "COMPLETED" && typeof order.closed_at === "string" &&
+        Date.parse(order.closed_at) <= Date.parse(LEGACY_NOTIFICATION_CUTOFF)) ||
+        (typeof singlePaymentTotal === "number" && typeof fullOrderTotal === "number" && singlePaymentTotal >= fullOrderTotal));
+    if (knownNotified(orderId) || legacyPaid) {
+      await ensureNotificationDefinition(squareRequest);
+      await markNotified(squareRequest, orderId);
+      return NextResponse.json({ ok: true, ignored: "existing order notification backfilled" });
     }
 
     if (!Array.isArray(order.line_items) || order.line_items.length === 0) {
@@ -243,9 +193,9 @@ export async function POST(request: Request) {
     const from = process.env.SHOP_ORDER_FROM_EMAIL?.trim() || "Deals & Steals Orders <orders@dealsandstealsmd.com>";
     // Confirm that the persistent deduplication field can be written before
     // sending. The order-specific Resend key stays unchanged across deploys.
-    await ensureNotificationDefinition();
+    await ensureNotificationDefinition(squareRequest);
     // Recheck after definition setup and customer reads, which may take time.
-    if (await wasNotified(orderId)) return NextResponse.json({ ok: true, ignored: "order notification already sent" });
+    if (await hasNotificationMarker(squareRequest, orderId)) return NextResponse.json({ ok: true, ignored: "order notification already sent" });
     const result = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -267,7 +217,7 @@ export async function POST(request: Request) {
       // different email with the same key. Resend confirms that this key
       // was already used, so preserve that send instead of inventing a new key.
       if (result.status === 409 && delivery?.name === "invalid_idempotent_request") {
-        await markNotified(orderId);
+        await markNotified(squareRequest, orderId);
         return NextResponse.json({ ok: true, ignored: "order notification already accepted by Resend" });
       }
       // In-flight concurrent requests or delivery failures need a retry.
@@ -275,7 +225,7 @@ export async function POST(request: Request) {
       throw new Error(`Resend returned ${result.status}`);
     }
     if (!delivery?.id) throw new Error("Resend did not return a delivery id.");
-    await markNotified(orderId);
+    await markNotified(squareRequest, orderId);
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Unable to process Square shop notification", error);
