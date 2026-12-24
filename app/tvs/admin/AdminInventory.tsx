@@ -212,6 +212,8 @@ export default function AdminInventory() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <a href="/tvs/admin/orders" className="rounded-xl border border-teal-700 bg-white px-4 py-3 text-sm font-black text-teal-800 hover:bg-teal-50">Orders</a>
+            <a href="/tvs/admin/picking" className="rounded-xl bg-teal-700 px-4 py-3 text-sm font-black text-white hover:bg-teal-800">Picking</a>
             <a href="/tvs/admin/quick"
               className="rounded-xl bg-pink-600 px-5 py-3 text-sm font-black text-white shadow-sm hover:bg-pink-700">
               + Facebook Post & Payment Link
