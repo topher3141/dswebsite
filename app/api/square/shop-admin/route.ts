@@ -16,7 +16,19 @@ type OrderStatus = PickStatus | "REVIEW";
 type SquareObject = Record<string, any>;
 
 class ApiError extends Error {
-  constructor(message: string, public status: number) { super(message); }
+  constructor(message: string, public status: number, public squareStatus?: number) { super(message); }
+}
+function squareOperation(path: string, writing: boolean) {
+  if (path === "/v2/orders/search") return "search orders";
+  if (path.startsWith("/v2/orders/custom-attribute-definitions")) return writing ? "create picking status field" : "load picking status fields";
+  if (path.includes("/custom-attributes")) return writing ? "save picking status" : "load picking status";
+  if (path.startsWith("/v2/payments/")) return "verify payment";
+  if (path.startsWith("/v2/customers/")) return "load customer";
+  if (path.startsWith("/v2/catalog/")) return "load SKUs";
+  return "retrieve order";
+}
+function squareErrorPart(value: unknown) {
+  return typeof value === "string" ? value.replace(/[\r\n\t]+/g, " ").trim().slice(0, 300) : "";
 }
 function json(value: unknown, status = 200) {
   return NextResponse.json(value, { status, headers: { "Cache-Control": "private, no-store, max-age=0" } });
@@ -83,8 +95,15 @@ async function square(path: string, body?: unknown): Promise<SquareObject> {
   });
   const data = await response.json();
   if (!response.ok) {
-    if (response.status !== 404) console.error("Shop admin Square request failed", response.status, data?.errors?.[0]?.code);
-    throw new ApiError("Square request failed (" + response.status + "). Check the integration permissions or retry.", response.status === 404 ? 404 : 502);
+    const operation = squareOperation(path, body !== undefined);
+    const error = data?.errors?.[0] || {};
+    const code = squareErrorPart(error.code);
+    const field = squareErrorPart(error.field);
+    // Do not log raw response payloads, credentials, or customer data.
+    const detail = operation === "load customer" ? "" : squareErrorPart(error.detail);
+    if (response.status !== 404) console.error("Shop admin Square request failed", operation, response.status, code, field);
+    const reason = [code, field && "Field: " + field, detail].filter(Boolean).join(" · ");
+    throw new ApiError("Square could not " + operation + " (" + response.status + ")." + (reason ? " " + reason : " Check the integration permissions or retry."), response.status === 404 ? 404 : 502, response.status);
   }
   return data;
 }
@@ -106,20 +125,34 @@ async function getPaid(order: SquareObject) {
   return { payment: completed[0], paid, refunded };
 }
 function attrPath(id: string) { return "/v2/orders/" + encodeURIComponent(id) + "/custom-attributes/" + KEY; }
+// Listing attributes and definitions works even before our custom key exists.
+// Direct retrieval of a key that has never been registered can be rejected
+// by Square, rather than returning an ordinary missing-value response.
+function isOurKey(value: SquareObject) {
+  const key = safe(value.key);
+  return key === KEY || (key.endsWith(":" + KEY) && value.visibility === "VISIBILITY_HIDDEN");
+}
+async function listAttributes(path: string, property: "custom_attributes" | "custom_attribute_definitions") {
+  const values: SquareObject[] = [];
+  let cursor: string | undefined;
+  do {
+    const data = await square(path + "?visibility_filter=ALL" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""));
+    if (Array.isArray(data[property])) values.push(...data[property]);
+    cursor = data.cursor || undefined;
+  } while (cursor);
+  return values;
+}
 async function getPick(id: string): Promise<{ status: PickStatus; version?: number; updatedAt?: string }> {
-  try {
-    const { custom_attribute: attr } = await square(attrPath(id));
-    if (!attr || !["NEW", "READY", "PICKED_UP"].includes(attr.value)) throw new ApiError("Unknown picking status. Contact an administrator.", 502);
-    return { status: attr.value, version: attr.version, updatedAt: attr.updated_at };
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 404) return { status: "NEW" };
-    throw e;
-  }
+  const attrs = await listAttributes("/v2/orders/" + encodeURIComponent(id) + "/custom-attributes", "custom_attributes");
+  const attr = attrs.find(isOurKey);
+  if (!attr) return { status: "NEW" };
+  if (!["NEW", "READY", "PICKED_UP"].includes(attr.value)) throw new ApiError("Unknown picking status. Contact an administrator.", 502);
+  return { status: attr.value, version: attr.version, updatedAt: attr.updated_at };
 }
 async function ensureDefinition() {
   const path = "/v2/orders/custom-attribute-definitions";
-  try { await square(path + "/" + KEY); return; }
-  catch (e) { if (!(e instanceof ApiError) || e.status !== 404) throw e; }
+  const exists = async () => (await listAttributes(path, "custom_attribute_definitions")).some(isOurKey);
+  if (await exists()) return;
   try {
     await square(path, { idempotency_key: KEY, custom_attribute_definition: {
       key: KEY, name: "DS Online Picking Status", description: "Internal online order pickup workflow", visibility: "VISIBILITY_HIDDEN",
@@ -127,7 +160,7 @@ async function ensureDefinition() {
     } });
   } catch (e) {
     // A simultaneous staff request may have created the definition first.
-    try { await square(path + "/" + KEY); } catch { throw e; }
+    if (!(await exists())) throw e;
   }
 }
 async function customerDetails(order: SquareObject, payment: SquareObject) {
@@ -152,10 +185,12 @@ async function batch<T, U>(items: T[], handler: (item: T) => Promise<U>, concurr
   return results;
 }
 async function searchOrders(days: number) {
-  const start = new Date(Date.now() - days * 86400000).toISOString();
+  const now = Date.now();
+  const start = new Date(now - days * 86400000).toISOString();
+  const end = new Date(now).toISOString();
   const request = {
     location_ids: [locationId()], limit: 500, return_entries: false,
-    query: { filter: { state_filter: { states: ["OPEN", "COMPLETED"] }, date_time_filter: { updated_at: { start_at: start } } },
+    query: { filter: { state_filter: { states: ["OPEN", "COMPLETED"] }, date_time_filter: { updated_at: { start_at: start, end_at: end } } },
       sort: { sort_field: "UPDATED_AT", sort_order: "DESC" } },
   };
   let cursor: string | undefined;
