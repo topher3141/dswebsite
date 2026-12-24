@@ -149,10 +149,14 @@ async function getPick(id: string): Promise<{ status: PickStatus; version?: numb
   if (!["NEW", "READY", "PICKED_UP"].includes(attr.value)) throw new ApiError("Unknown picking status. Contact an administrator.", 502);
   return { status: attr.value, version: attr.version, updatedAt: attr.updated_at };
 }
+let definitionVerifiedAt = 0;
 async function ensureDefinition() {
+  // Only check when writing the first status on an order. Reuse the verified
+  // definition on warm instances and never cache payment or order state.
+  if (Date.now() - definitionVerifiedAt < 10 * 60 * 1000) return;
   const path = "/v2/orders/custom-attribute-definitions";
   const exists = async () => (await listAttributes(path, "custom_attribute_definitions")).some(isOurKey);
-  if (await exists()) return;
+  if (await exists()) { definitionVerifiedAt = Date.now(); return; }
   try {
     await square(path, { idempotency_key: KEY, custom_attribute_definition: {
       key: KEY, name: "DS Online Picking Status", description: "Internal online order pickup workflow", visibility: "VISIBILITY_HIDDEN",
@@ -162,13 +166,15 @@ async function ensureDefinition() {
     // A simultaneous staff request may have created the definition first.
     if (!(await exists())) throw e;
   }
+  definitionVerifiedAt = Date.now();
 }
 async function customerDetails(order: SquareObject, payment: SquareObject) {
   const recipient = (order.fulfillments || []).find((f: SquareObject) => f.type === "PICKUP")?.pickup_details?.recipient ||
     (order.fulfillments || []).find((f: SquareObject) => f.type === "SHIPMENT")?.shipment_details?.recipient || {};
   const id = safe(payment.customer_id || order.customer_id || recipient.customer_id);
   let customer: SquareObject = {};
-  if (id) {
+  // If pickup contact details are complete, a directory lookup is redundant.
+  if (id && !(safe(recipient.display_name) && safe(recipient.phone_number) && (safe(recipient.email_address) || safe(payment.buyer_email_address)))) {
     try { customer = (await square("/v2/customers/" + encodeURIComponent(id))).customer || {}; }
     catch { /* Optional customer directory permission/profile. */ }
   }
@@ -228,12 +234,18 @@ export async function GET(request: NextRequest) {
       const confirmation = await getPaid(order);
       return confirmation ? { order, ...confirmation } : null;
     })).filter((o): o is NonNullable<typeof o> => o !== null);
-    const { sku, warning } = await lookupSkus(paid.map(o => o.order));
-    const rows = await batch(paid, async ({ order, payment, paid, refunded }) => {
-      const [pick, customer] = await Promise.all([getPick(order.id), customerDetails(order, payment)]);
+    const [{ sku, warning }, details] = await Promise.all([
+      lookupSkus(paid.map(o => o.order)),
+      batch(paid, async confirmed => {
+        const [pick, customer] = await Promise.all([getPick(confirmed.order.id), customerDetails(confirmed.order, confirmed.payment)]);
+        return { ...confirmed, pick, customer };
+      }),
+    ]);
+    const rows = details.map(({ order, payment, paid, refunded, pick, customer }) => {
       const status: OrderStatus = refunded ? "REVIEW" : pick.status;
       return {
         id: order.id, receipt: safe(payment.receipt_number), paidAt: payment.created_at || order.created_at,
+        activityAt: order.updated_at || payment.created_at || order.created_at,
         total: paid, status, statusUpdatedAt: pick.updatedAt, customer,
         items: (order.line_items || []).map((l: SquareObject, index: number) => ({
           id: lineId(l, index), name: safe(l.name) || "Item", variation: safe(l.variation_name),
@@ -276,11 +288,12 @@ export async function POST(request: NextRequest) {
     }
     const { order } = await square("/v2/orders/" + encodeURIComponent(body.orderId));
     if (!order || !isShop(order)) throw new ApiError("Online order not found.", 404);
-    const paid = await getPaid(order);
+    // Payment verification and current picking status are independent. Both
+    // are still read from Square before an update, but in parallel.
+    const [paid, current] = await Promise.all([getPaid(order), getPick(order.id)]);
     if (!paid || paid.refunded) throw new ApiError("Payment or refund requires review in Square before pickup.", 409);
     const next: PickStatus = body.action === "ready" ? "READY" : "PICKED_UP";
-    const current = await getPick(order.id);
-    if (current.status === next) return json({ ok: true, status: next });
+    if (current.status === next) return json({ ok: true, status: next, statusUpdatedAt: current.updatedAt });
     if ((next === "READY" && current.status !== "NEW") || (next === "PICKED_UP" && current.status !== "READY")) {
       throw new ApiError("Order status changed. Refresh and try again.", 409);
     }
@@ -289,12 +302,19 @@ export async function POST(request: NextRequest) {
       const checked = new Set(Array.isArray(body.pickedItemIds) ? body.pickedItemIds : []);
       if (!items.length || items.some((id: string) => !checked.has(id))) throw new ApiError("Confirm every item and quantity before marking ready.", 400);
     }
-    await ensureDefinition();
-    await square(attrPath(order.id), {
-      idempotency_key: crypto.randomUUID(),
-      custom_attribute: { value: next, ...(current.version !== undefined ? { version: current.version } : {}) },
-    });
-    return json({ ok: true, status: next });
+    // A saved attribute proves the definition exists; no need to re-list
+    // definitions for Ready → Picked Up or orders already initialized.
+    if (current.version === undefined) await ensureDefinition();
+    try {
+      const saved = await square(attrPath(order.id), {
+        idempotency_key: crypto.randomUUID(),
+        custom_attribute: { value: next, ...(current.version !== undefined ? { version: current.version } : {}) },
+      });
+      return json({ ok: true, status: next, statusUpdatedAt: saved.custom_attribute?.updated_at });
+    } catch (error) {
+      definitionVerifiedAt = 0;
+      throw error;
+    }
   } catch (error) { return failure(error); }
 }
 
