@@ -143,7 +143,7 @@ export default function QuickClaimCreator() {
             <p className="mt-2 text-sm text-slate-600">Create one Square payment link, then post it with your TV photos on Facebook. First successful payment gets the TV.</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <a href="/tvs/admin" className="rounded-xl border bg-white px-4 py-3 text-sm font-black text-slate-800">← Inventory Admin</a>
+            <a href="/shop/admin" className="rounded-xl border bg-white px-4 py-3 text-sm font-black text-slate-800">← Inventory Admin</a>
             <a href={FB_GROUP} target="_blank" rel="noreferrer" className="rounded-xl bg-sky-700 px-4 py-3 text-sm font-black text-white">Facebook Group ↗</a>
           </div>
         </header>

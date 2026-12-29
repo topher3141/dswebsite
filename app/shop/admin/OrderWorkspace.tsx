@@ -160,9 +160,9 @@ export default function OrderWorkspace({ mode }: { mode: Mode }) {
           {session === "open" && <button type="button" onClick={() => void logout()} disabled={!!busy || loading || savingAny} className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold disabled:opacity-50">Sign out</button>}
         </header>
         <nav aria-label="Shop admin" className="mb-6 flex flex-wrap gap-2 border-b border-slate-300 pb-4">
-          <a href="/tvs/admin" className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black hover:bg-slate-50">Inventory</a>
-          <Link href="/tvs/admin/orders" aria-current={!picking ? "page" : undefined} className={"rounded-xl px-4 py-2.5 text-sm font-black " + (!picking ? "bg-teal-700 text-white" : "border border-slate-200 bg-white hover:bg-slate-50")}>Orders</Link>
-          <Link href="/tvs/admin/picking" aria-current={picking ? "page" : undefined} className={"rounded-xl px-4 py-2.5 text-sm font-black " + (picking ? "bg-teal-700 text-white" : "border border-slate-200 bg-white hover:bg-slate-50")}>Picking{session === "open" && counts.NEW > 0 ? " (" + counts.NEW + ")" : ""}</Link>
+          <a href="/shop/admin" className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black hover:bg-slate-50">Inventory</a>
+          <Link href="/shop/admin/orders" aria-current={!picking ? "page" : undefined} className={"rounded-xl px-4 py-2.5 text-sm font-black " + (!picking ? "bg-teal-700 text-white" : "border border-slate-200 bg-white hover:bg-slate-50")}>Orders</Link>
+          <Link href="/shop/admin/picking" aria-current={picking ? "page" : undefined} className={"rounded-xl px-4 py-2.5 text-sm font-black " + (picking ? "bg-teal-700 text-white" : "border border-slate-200 bg-white hover:bg-slate-50")}>Picking{session === "open" && counts.NEW > 0 ? " (" + counts.NEW + ")" : ""}</Link>
         </nav>
         {error && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-800">{error}</div>}
         {message && session === "open" && <div role="status" className="mb-4 rounded-xl border border-teal-200 bg-teal-50 p-4 text-sm font-bold text-teal-800">{message}</div>}
@@ -180,7 +180,7 @@ export default function OrderWorkspace({ mode }: { mode: Mode }) {
             <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
               {(["NEW", "READY", "PICKED_UP", "REVIEW"] as Status[]).map(key => (
                 <button key={key} type="button" disabled={picking && key === "NEW"}
-                  onClick={() => { setStatus(key); if (picking) router.push("/tvs/admin/orders"); }}
+                  onClick={() => { setStatus(key); if (picking) router.push("/shop/admin/orders"); }}
                   className="rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm enabled:hover:border-teal-500">
                   <p className="text-xs font-black uppercase tracking-wide text-slate-500">{labels[key]}</p>
                   <p className="mt-1 text-3xl font-black">{loading && !updated ? "—" : counts[key]}</p>
@@ -248,7 +248,7 @@ export default function OrderWorkspace({ mode }: { mode: Mode }) {
                       <span className="text-sm font-bold text-slate-600">{selected.filter(id => order.items.some(item => item.id === id)).length} / {order.items.length} confirmed</span>
                       <button type="button" onClick={() => void changeOrder(order, "ready")} disabled={!allPicked || saving || !!busy || loading || lastLoadFailed}
                         className="rounded-xl bg-teal-700 px-5 py-3 font-black text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-40">{saving ? "Saving…" : "Mark Ready"}</button>
-                    </> : order.status === "NEW" ? <Link href={"/tvs/admin/picking#" + encodeURIComponent(order.id)} className="rounded-xl bg-pink-600 px-4 py-2.5 text-sm font-black text-white hover:bg-pink-700">Pick order</Link> :
+                    </> : order.status === "NEW" ? <Link href={"/shop/admin/picking#" + encodeURIComponent(order.id)} className="rounded-xl bg-pink-600 px-4 py-2.5 text-sm font-black text-white hover:bg-pink-700">Pick order</Link> :
                     order.status === "READY" ? <button type="button" onClick={() => void changeOrder(order, "picked_up")} disabled={saving || !!busy || loading || lastLoadFailed}
                       className="rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-black text-white hover:bg-teal-800 disabled:opacity-50">{saving ? "Saving…" : "Mark Picked Up"}</button> :
                     <p className="text-sm font-bold text-slate-600">{order.status === "REVIEW" ? "A refund is recorded or pending. Review in Square before releasing merchandise." : "Pickup recorded."}</p>}
