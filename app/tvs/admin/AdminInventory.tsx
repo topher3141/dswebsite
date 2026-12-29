@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import TVPostGenerator from "./TVPostGenerator";
 
 type Product = {
   id: string;
@@ -232,6 +233,8 @@ export default function AdminInventory() {
             </button>
           </div>
         </header>
+
+        <TVPostGenerator />
 
         <section className="mb-7 grid grid-cols-2 gap-3 lg:grid-cols-5">
           {[
