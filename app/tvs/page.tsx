@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useElectronicsCart } from "./useElectronicsCart";
-import { brandFromTitle, sizeFromTitle } from "./catalogFilters";
+import { catalogFacets, ELECTRONICS_FILTER, matchesCatalogFacets } from "./catalogFilters";
 
 const FACEBOOK_GROUP_URL = "https://www.facebook.com/groups/1956095674576022";
 const LOYALTY_URL = "https://app.squareup.com/loyalty/ML6ZZS746Y0MJ";
@@ -14,6 +14,7 @@ type Product = {
   id: string;
   variationId?: string | null;
   name: string;
+  categories?: string[];
   description?: string;
   price: string;
   dealsPrice?: string;
@@ -563,21 +564,19 @@ export default function ElectronicsPage() {
     : 0;
 
   const catalog = useMemo(() => products.map(item => ({
-    item, size: sizeFromTitle(item.name), brand: brandFromTitle(item.name),
+    item, ...catalogFacets(item.name, item.categories),
   })), [products]);
   const sizes = useMemo(() => [...new Set(catalog.map(entry => entry.size).filter((size): size is number => size !== null))].sort((a, b) => a - b), [catalog]);
   const brands = useMemo(() => [...new Set(catalog.map(entry => entry.brand).filter((brand): brand is string => brand !== null))].sort((a, b) => a.localeCompare(b)), [catalog]);
 
   const visibleProducts = useMemo(() => {
     const normalizedSearch = searchTerm.trim().toLowerCase();
-    return catalog.filter(({ item, size, brand }) => {
+    return catalog.filter(({ item, ...facets }) => {
       const matchesSearch =
         normalizedSearch.length === 0 ||
         item.name.toLowerCase().includes(normalizedSearch) ||
         String(item.description || "").toLowerCase().includes(normalizedSearch);
-      return matchesSearch &&
-        (!selectedSize || size === Number(selectedSize)) &&
-        (!selectedBrand || brand === selectedBrand);
+      return matchesSearch && matchesCatalogFacets(facets, selectedSize, selectedBrand);
     }).map(entry => entry.item);
   }, [catalog, searchTerm, selectedSize, selectedBrand]);
 
@@ -728,16 +727,21 @@ export default function ElectronicsPage() {
 
               <div className="grid grid-cols-2 gap-3 xl:w-[320px] xl:shrink-0">
                 <select aria-label="Filter by size" value={selectedSize} onChange={event => setSelectedSize(event.target.value)}
-                  disabled={isLoading || sizes.length === 0}
+                  disabled={isLoading || sizes.length === 0 || selectedBrand === ELECTRONICS_FILTER}
                   className="min-w-0 w-full rounded-2xl border-2 border-slate-200 bg-white px-3 py-4 text-sm font-bold text-slate-800 shadow-sm outline-none focus:border-pink-300 focus:ring-4 focus:ring-pink-100 disabled:opacity-60">
                   <option value="">All sizes</option>
                   {sizes.map(size => <option key={size} value={String(size)}>{size}&quot;</option>)}
                 </select>
-                <select aria-label="Filter by brand" value={selectedBrand} onChange={event => setSelectedBrand(event.target.value)}
-                  disabled={isLoading || brands.length === 0}
+                <select aria-label="Filter by brand" value={selectedBrand} onChange={event => {
+                  const brand = event.target.value;
+                  setSelectedBrand(brand);
+                  if (brand === ELECTRONICS_FILTER) setSelectedSize("");
+                }}
+                  disabled={isLoading}
                   className="min-w-0 w-full rounded-2xl border-2 border-slate-200 bg-white px-3 py-4 text-sm font-bold text-slate-800 shadow-sm outline-none focus:border-pink-300 focus:ring-4 focus:ring-pink-100 disabled:opacity-60">
                   <option value="">All brands</option>
                   {brands.map(brand => <option key={brand} value={brand}>{brand}</option>)}
+                  <option value={ELECTRONICS_FILTER}>Electronics</option>
                 </select>
               </div>
             </div>

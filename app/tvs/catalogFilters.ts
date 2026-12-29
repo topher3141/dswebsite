@@ -28,3 +28,21 @@ export function brandFromTitle(title: string): string | null {
   const match = title.match(brandPattern);
   return match ? canonicalBrands.get(match[1].toLowerCase()) ?? null : null;
 }
+
+export const ELECTRONICS_FILTER = "electronics";
+
+export function catalogFacets(title: string, categories?: string[]) {
+  const isElectronics = (categories || []).some(category => category.trim().toLowerCase() === "electronics");
+  // Electronics category takes precedence even if a product belongs to both
+  // Square categories. It should never create TV-size or brand options.
+  return {
+    isElectronics,
+    size: isElectronics ? null : sizeFromTitle(title),
+    brand: isElectronics ? null : brandFromTitle(title),
+  };
+}
+
+export function matchesCatalogFacets(facets: ReturnType<typeof catalogFacets>, size: string, brand: string) {
+  if (brand === ELECTRONICS_FILTER) return facets.isElectronics;
+  return (!size || facets.size === Number(size)) && (!brand || facets.brand === brand);
+}
