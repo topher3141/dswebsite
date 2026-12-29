@@ -693,7 +693,7 @@ export default function ElectronicsPage() {
 
               <div className="rounded-[1.5rem] border-2 border-pink-100 bg-[#fff8ef] p-5 shadow-sm">
                 <h2 className="text-xs font-black uppercase tracking-[0.25em] text-pink-600">
-                  Hours &amp; Address
+                  Pick up any day we’re open
                 </h2>
                 <dl className="mt-3 space-y-2 text-base font-bold text-slate-950">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3">
