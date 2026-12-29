@@ -692,15 +692,24 @@ export default function ElectronicsPage() {
               </div>
 
               <div className="rounded-[1.5rem] border-2 border-pink-100 bg-[#fff8ef] p-5 shadow-sm">
-                <p className="text-xs font-black uppercase tracking-[0.25em] text-pink-600">
-                  How it works
-                </p>
-                <p className="mt-2 text-3xl font-black leading-none text-slate-950">
-                  See it. Love it.
-                </p>
-                <p className="text-3xl font-black leading-none text-pink-600">
-                  Order it. Pick it up.
-                </p>
+                <h2 className="text-xs font-black uppercase tracking-[0.25em] text-pink-600">
+                  Hours &amp; Address
+                </h2>
+                <dl className="mt-3 space-y-2 text-base font-bold text-slate-950">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <dt>Thursday &amp; Friday</dt>
+                    <dd>1 PM – 7 PM</dd>
+                  </div>
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <dt>Saturday</dt>
+                    <dd>11 AM – 3 PM</dd>
+                  </div>
+                </dl>
+                <a href={MAP_URL} target="_blank" rel="noreferrer"
+                  className="mt-4 flex items-start gap-2 border-t border-pink-100 pt-3 text-sm font-bold leading-relaxed text-teal-800 hover:underline">
+                  <Icon name="map" className="mt-0.5 h-5 w-5 shrink-0" />
+                  <span>510 McCormick Drive, Suite B<br />Glen Burnie, MD 21061</span>
+                </a>
               </div>
             </div>
           </div>
