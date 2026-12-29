@@ -2,14 +2,13 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useElectronicsCart } from "./useElectronicsCart";
+import { brandFromTitle, sizeFromTitle } from "./catalogFilters";
 
 const FACEBOOK_GROUP_URL = "https://www.facebook.com/groups/1956095674576022";
 const LOYALTY_URL = "https://app.squareup.com/loyalty/ML6ZZS746Y0MJ";
 const MAP_URL = "https://maps.app.goo.gl/X5aRKYCCKWmEKzUD6";
 const INVOICE_URL = "https://www.retailogic.dev/";
 const LOGO_URL = "https://i.imgur.com/euamaJ6.png";
-
-const CATEGORIES = ["All"];
 
 type Product = {
   id: string;
@@ -515,7 +514,8 @@ function DescriptionPreview({ description, itemUrl }: { description: string; ite
 }
 
 export default function ElectronicsPage() {
-  const [selectedCategory, setSelectedCategory] = useState("All");
+  const [selectedSize, setSelectedSize] = useState("");
+  const [selectedBrand, setSelectedBrand] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [products, setProducts] = useState<Product[]>([]);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -562,19 +562,31 @@ export default function ElectronicsPage() {
     ? cartItems.find((item) => item.product.id === selectedProduct.id)?.quantity || 0
     : 0;
 
+  const catalog = useMemo(() => products.map(item => ({
+    item, size: sizeFromTitle(item.name), brand: brandFromTitle(item.name),
+  })), [products]);
+  const sizes = useMemo(() => [...new Set(catalog.map(entry => entry.size).filter((size): size is number => size !== null))].sort((a, b) => a - b), [catalog]);
+  const brands = useMemo(() => [...new Set(catalog.map(entry => entry.brand).filter((brand): brand is string => brand !== null))].sort((a, b) => a.localeCompare(b)), [catalog]);
+
   const visibleProducts = useMemo(() => {
     const normalizedSearch = searchTerm.trim().toLowerCase();
-
-    return products.filter((item) => {
-      const matchesCategory = selectedCategory === "All";
+    return catalog.filter(({ item, size, brand }) => {
       const matchesSearch =
         normalizedSearch.length === 0 ||
         item.name.toLowerCase().includes(normalizedSearch) ||
         String(item.description || "").toLowerCase().includes(normalizedSearch);
+      return matchesSearch &&
+        (!selectedSize || size === Number(selectedSize)) &&
+        (!selectedBrand || brand === selectedBrand);
+    }).map(entry => entry.item);
+  }, [catalog, searchTerm, selectedSize, selectedBrand]);
 
-      return matchesCategory && matchesSearch;
-    });
-  }, [selectedCategory, products, searchTerm]);
+  const hasFilters = Boolean(searchTerm.trim() || selectedSize || selectedBrand);
+  function clearFilters() {
+    setSearchTerm("");
+    setSelectedSize("");
+    setSelectedBrand("");
+  }
 
   function addToCart(product: Product) {
     addCartItem(product);
@@ -702,31 +714,31 @@ export default function ElectronicsPage() {
               <h2 className="mt-2 text-4xl font-black tracking-tight text-slate-950">TVs & More</h2>
             </div>
 
-            <div className="flex w-full flex-col gap-3 lg:w-auto lg:min-w-[520px] lg:flex-row lg:items-center lg:justify-end">
-              <div className="relative w-full lg:max-w-md">
+            <div className="flex w-full flex-col gap-3 lg:w-auto lg:flex-1 lg:justify-end xl:max-w-3xl xl:flex-row xl:items-center">
+              <div className="relative w-full xl:flex-1">
                 <Icon name="search" className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
                 <input
                   value={searchTerm}
                   onChange={(event) => setSearchTerm(event.target.value)}
+                  aria-label="Search TVs and electronics"
                   placeholder="Search TVs & more..."
                   className="w-full rounded-2xl border-2 border-slate-200 bg-white py-4 pl-12 pr-4 text-base font-bold text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-pink-300 focus:ring-4 focus:ring-pink-100"
                 />
               </div>
 
-              <div className="flex flex-wrap gap-2">
-                {CATEGORIES.map((category) => (
-                  <button
-                    key={category}
-                    onClick={() => setSelectedCategory(category)}
-                    className={`rounded-full border px-5 py-3 text-sm font-black transition ${
-                      selectedCategory === category
-                        ? "border-teal-700 bg-teal-700 text-white"
-                        : "border-slate-300 bg-white text-slate-800 hover:bg-teal-50"
-                    }`}
-                  >
-                    {category}
-                  </button>
-                ))}
+              <div className="grid grid-cols-2 gap-3 xl:w-[320px] xl:shrink-0">
+                <select aria-label="Filter by size" value={selectedSize} onChange={event => setSelectedSize(event.target.value)}
+                  disabled={isLoading || sizes.length === 0}
+                  className="min-w-0 w-full rounded-2xl border-2 border-slate-200 bg-white px-3 py-4 text-sm font-bold text-slate-800 shadow-sm outline-none focus:border-pink-300 focus:ring-4 focus:ring-pink-100 disabled:opacity-60">
+                  <option value="">All sizes</option>
+                  {sizes.map(size => <option key={size} value={String(size)}>{size}&quot;</option>)}
+                </select>
+                <select aria-label="Filter by brand" value={selectedBrand} onChange={event => setSelectedBrand(event.target.value)}
+                  disabled={isLoading || brands.length === 0}
+                  className="min-w-0 w-full rounded-2xl border-2 border-slate-200 bg-white px-3 py-4 text-sm font-bold text-slate-800 shadow-sm outline-none focus:border-pink-300 focus:ring-4 focus:ring-pink-100 disabled:opacity-60">
+                  <option value="">All brands</option>
+                  {brands.map(brand => <option key={brand} value={brand}>{brand}</option>)}
+                </select>
               </div>
             </div>
           </div>
@@ -754,6 +766,10 @@ export default function ElectronicsPage() {
 
           {!isLoading && !error && (
             <>
+              <div className="mb-4 flex items-center justify-between gap-3 text-sm font-bold text-slate-600">
+                <p aria-live="polite">{visibleProducts.length} {visibleProducts.length === 1 ? "item" : "items"} found</p>
+                {hasFilters && <button type="button" onClick={clearFilters} className="rounded-lg px-2 py-1 font-black text-teal-700 hover:bg-teal-50 hover:underline">Clear filters</button>}
+              </div>
               <div className="grid auto-rows-fr gap-6 sm:grid-cols-2 lg:grid-cols-4">
                 {visibleProducts.map((item) => {
                   const itemUrl = `/shop/${encodeURIComponent(item.id)}`;
@@ -845,7 +861,7 @@ export default function ElectronicsPage() {
                 <div className="rounded-[2rem] border border-slate-200 bg-white p-10 text-center">
                   <h3 className="text-2xl font-black">No matching items found.</h3>
                   <p className="mt-2 text-slate-600">
-                    Try a different search or check back soon for the next deal drop.
+                    Try a different search or change your size and brand filters.
                   </p>
                 </div>
               )}
