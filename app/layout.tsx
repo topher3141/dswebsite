@@ -25,7 +25,7 @@ export default function RootLayout({
         <JoinTeamSiteLink />
         {children}
         <SiteCartAccess />
-        <TextUsButton />
+        {process.env.TEXT_US_PHONE_NUMBER && process.env.TURNSTILE_SECRET_KEY && process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && <TextUsButton />}
       </body>
     </html>
   );
